@@ -109,7 +109,7 @@ function HomeProductCard({ produto }: { produto: CatalogProduct }) {
           <h3 className="text-xl font-extrabold leading-snug text-[#0868ed] sm:text-2xl">
             {produto.nome}
           </h3>
-          {hasLogo ? <img src={produto.imagemUrl!} alt={`Imagem de ${produto.nome}`} className="aspect-video w-full rounded-xl border border-blue-100 object-cover shadow-sm" /> : <div className="min-w-0 space-y-3 text-sm font-bold text-[#062a5f]">
+          {hasLogo ? <img src={produto.imagemUrl!} alt={`Imagem de ${produto.nome}`} className="box-border h-[165px] w-full rounded-xl border border-blue-100 bg-white object-contain object-center p-[10px] shadow-sm" /> : <div className="min-w-0 space-y-3 text-sm font-bold text-[#062a5f]">
             {([
               ["questoes", "Legis Questões"],
               ["anki", "Flashcards Anki"],
