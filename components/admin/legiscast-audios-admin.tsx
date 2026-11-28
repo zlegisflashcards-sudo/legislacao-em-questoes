@@ -227,6 +227,15 @@ function resolvedTracksCoveringStructure(tracks: Audio[], coverages: Coverage[],
   if (!resolution || "pending" in resolution) return { tracks: tracksCoveringStructure(tracks, coverages, structureId), inherited: false, sourceStructureId: null };
   return { tracks: tracks.filter((audio) => audio.id === resolution.track.id), inherited: resolution.source === "ancestor", sourceStructureId: resolution.source === "ancestor" ? resolution.coveredByStructureId ?? null : null };
 }
+function coveredByChildStructures(structureId: number, structures: Structure[], tracks: Audio[], coverages: Coverage[], changes: BlockChange[], lawId: number): boolean {
+  const children = structures.filter((structure) => structure.parent_id === structureId);
+  if (!children.length) return false;
+  return children.every((child) => {
+    const resolved = resolvedTracksCoveringStructure(tracks, coverages, structures, child.id);
+    if (audioStatusForTracks(resolved.tracks, latestBlockChange(changes, lawId, [child.id])) === "current") return true;
+    return coveredByChildStructures(child.id, structures, tracks, coverages, changes, lawId);
+  });
+}
 function legiscastCoverageForLaw(structures: Structure[], audios: Audio[], coverages: Coverage[], changes: BlockChange[], law: Law): LegiscastCoverage {
   const lawStructures = structuresForLaw(structures, law.id);
   const lawTracks = tracksForLaw(audios, law.id);
@@ -907,6 +916,8 @@ export function LegiscastAudiosAdmin({ lawContext = null }: { lawContext?: Legis
                 const coverageSourceName = resolvedCoverage.sourceStructureId === null ? null : structures.find((candidate) => candidate.id === resolvedCoverage.sourceStructureId)?.nome ?? "estrutura superior";
                 const structureBlockChange = latestBlockChange(blockChanges, selectedLaw.id, [structure.id]);
                 const audioStatus = audioStatusForTracks(tracks, structureBlockChange);
+                const coveredByChildren = audioStatus === "none" && coveredByChildStructures(structure.id, structuresForLaw(structures, selectedLaw.id), selectedTracks, coverages, blockChanges, selectedLaw.id);
+                const indirectlyCovered = audioStatus === "current" && resolvedCoverage.inherited || coveredByChildren;
                 const groupId = `structure:${structure.id}`;
                 const conflicts = duplicateConflictsByStructure.get(structure.id) ?? [];
                 const directConflict = conflicts.find((conflict) => conflict.kind === "direct-duplicate");
@@ -923,8 +934,8 @@ export function LegiscastAudiosAdmin({ lawContext = null }: { lawContext?: Legis
                           {structure.tipo}: {structure.nome}
                         </h5>
                         <div className="mt-2 flex flex-wrap gap-2 text-xs font-bold">
-                          <span className={audioStatus === "current" ? "rounded-full bg-emerald-100 px-2 py-1 text-emerald-800" : audioStatus === "outdated" ? "rounded-full bg-red-100 px-2 py-1 text-red-800" : structure.audio_not_applicable ? "rounded-full bg-slate-200 px-2 py-1 text-slate-600" : "rounded-full bg-amber-100 px-2 py-1 text-amber-800"}>
-                            {audioStatus === "current" ? `🎧 ${tracks.length} ${tracks.length === 1 ? "áudio" : "áudios"} · ${resolvedCoverage.inherited ? `Coberto por ${coverageSourceName}` : "Com áudio"}` : audioStatus === "outdated" ? `⚠ ${tracks.length} ${tracks.length === 1 ? "áudio" : "áudios"} · Desatualizado` : structure.audio_not_applicable ? "Áudio não se aplica" : "Sem áudio"}
+                          <span className={indirectlyCovered ? "rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-emerald-800" : audioStatus === "current" ? "rounded-full bg-emerald-100 px-2 py-1 text-emerald-800" : audioStatus === "outdated" ? "rounded-full bg-red-100 px-2 py-1 text-red-800" : structure.audio_not_applicable ? "rounded-full bg-slate-200 px-2 py-1 text-slate-600" : "rounded-full bg-amber-100 px-2 py-1 text-amber-800"}>
+                            {coveredByChildren ? "🎧 Coberto pelos blocos filhos" : audioStatus === "current" ? `🎧 ${tracks.length} ${tracks.length === 1 ? "áudio" : "áudios"} · ${resolvedCoverage.inherited ? `Coberto por ${coverageSourceName}` : "Com áudio"}` : audioStatus === "outdated" ? `⚠ ${tracks.length} ${tracks.length === 1 ? "áudio" : "áudios"} · Desatualizado` : structure.audio_not_applicable ? "Áudio não se aplica" : "Sem áudio"}
                           </span>
                           {directConflict ? <span className="rounded-full bg-amber-200 px-2 py-1 text-amber-950">⚠ {directConflict.audioIds.length} áudios diretos</span> : null}
                           {coverageConflict ? <span className="rounded-full bg-orange-200 px-2 py-1 text-orange-950">⚠ Sobreposição editorial · {coverageConflict.audioIds.length} áudios</span> : null}
@@ -932,7 +943,7 @@ export function LegiscastAudiosAdmin({ lawContext = null }: { lawContext?: Legis
                         {directConflict ? <p className="mt-2 text-xs font-bold text-amber-900">⚠ Possível duplicidade: esta estrutura possui {directConflict.audioIds.length} áudios ativos vinculados.</p> : null}
                         {tracks.length ? <span className="mt-2 block text-xs font-bold text-blue-700">{resolvedCoverage.inherited ? `Coberto pelo áudio de ${coverageSourceName}` : expandedAudioGroup === groupId ? "Ocultar áudio" : tracks.length === 1 ? "Ver áudio" : `Ver ${tracks.length} áudios`}</span> : null}
                       </button>
-                      {audioStatus === "current" ? <span className="flex items-center gap-2 text-xs font-bold text-emerald-800" role="status"><span aria-hidden="true">✓</span> {resolvedCoverage.inherited ? "Coberto" : "Com áudio"}</span> : audioStatus === "outdated" ? <span className="flex items-center gap-2 text-xs font-bold text-red-800" role="status"><span aria-hidden="true">⚠</span> Áudio desatualizado</span> : <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                      {audioStatus === "current" || coveredByChildren ? <span className="flex items-center gap-2 text-xs font-bold text-emerald-800" role="status"><span aria-hidden="true">✓</span> {indirectlyCovered ? "Coberto" : "Com áudio"}</span> : audioStatus === "outdated" ? <span className="flex items-center gap-2 text-xs font-bold text-red-800" role="status"><span aria-hidden="true">⚠</span> Áudio desatualizado</span> : <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
                         <input
                           type="checkbox"
                           checked={structure.audio_not_applicable}
