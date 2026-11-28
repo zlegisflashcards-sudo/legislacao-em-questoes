@@ -1,7 +1,7 @@
 import "server-only";
 
 import { obterAdministrador } from "@/lib/admin-auth";
-import { adminLawConferenceFilter, adminLawConferenceStatus, type AdminLawConferenceFilter } from "@/lib/admin-law-listing";
+import { adminLawConferenceFilter, adminLawConferenceStatus, compareAdminLaws, type AdminLawConferenceFilter } from "@/lib/admin-law-listing";
 import { getSupabaseServerClient } from "@/lib/supabase-server";
 
 export type AdminLaw = Record<string, unknown> & { id: number; slug: string; titulo: string; codigo?: unknown; ativo: boolean; status_publicacao: "ativa" | "em_breve" | "inativa"; situacao_conferencia: "para_conferir" | "conferido" | null };
@@ -39,17 +39,21 @@ export async function listAdminLawCenterLaws({ query = "", conference = "todas",
     request = request.in("id", lawIds);
   }
   const safeLimit = Math.min(Math.max(Math.trunc(limit) || 25, 1), 100);
-  let safePage = Math.max(Math.trunc(page) || 1, 1);
-  let result = await request.order("ordem").order("titulo").range((safePage - 1) * safeLimit, safePage * safeLimit - 1);
-  if (result.error) throw new Error("Não foi possível carregar as leis.");
-  const total = result.count ?? 0;
-  const pages = Math.max(1, Math.ceil(total / safeLimit));
-  if (safePage > pages) {
-    safePage = pages;
-    result = await request.order("ordem").order("titulo").range((safePage - 1) * safeLimit, safePage * safeLimit - 1);
+  const rows: AdminLaw[] = [];
+  const batchSize = 500;
+  request = request.order("ordem").order("titulo").order("id");
+  let total = 0;
+  for (let offset = 0; ; offset += batchSize) {
+    const result = await request.range(offset, offset + batchSize - 1);
     if (result.error) throw new Error("Não foi possível carregar as leis.");
+    rows.push(...(result.data ?? []) as AdminLaw[]);
+    total = result.count ?? rows.length;
+    if (rows.length >= total || !result.data?.length) break;
   }
-  return { laws: (result.data ?? []) as AdminLaw[], total, page: safePage, pages, conference: selectedConference, products, selectedProduct, categories, selectedCategory };
+  rows.sort(compareAdminLaws);
+  const pages = Math.max(1, Math.ceil(total / safeLimit));
+  const safePage = Math.min(Math.max(Math.trunc(page) || 1, 1), pages);
+  return { laws: rows.slice((safePage - 1) * safeLimit, safePage * safeLimit), total, page: safePage, pages, conference: selectedConference, products, selectedProduct, categories, selectedCategory };
 }
 
 /** Leis adjacentes no recorte fixado para a conferência editorial. */
