@@ -6,16 +6,18 @@ import { createStudentEmailChangePayload } from "@/lib/admin-student-email-chang
 import { isCompositeLawProduct } from "@/lib/product-types";
 import { CommercialDataTable as DataTable, CommercialEditForm as EditForm } from "@/components/admin/commercial-admin-ui";
 import { LawSearchSelect } from "@/components/law-search-select";
+import { CommercialSalesPlanning } from "@/components/admin/commercial-sales-planning";
 
 type Row = Record<string, unknown>;
 type PageResult = { items: Row[]; page: number; pages: number; total: number; resumo_acessos?: Row };
-type Tab = "materiais" | "produtos" | "aquisicoes" | "liberacoes" | "atualizacoes" | "anki_tutoriais" | "auditoria";
+type Tab = "materiais" | "produtos" | "aquisicoes" | "liberacoes" | "atualizacoes" | "anki_tutoriais" | "auditoria" | "planejamento";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "produtos", label: "Produtos" }, { id: "aquisicoes", label: "Aquisições" },
   { id: "liberacoes", label: "Liberações" },
   { id: "anki_tutoriais", label: "Anki e tutoriais" },
   { id: "auditoria", label: "Auditoria" },
+  { id: "planejamento", label: "Planejamento" },
 ];
 const UPDATE_TYPES = ["alteracao_legislativa", "nova_versao_flashcards", "novas_questoes", "correcao_questoes", "correcao_flashcards", "melhoria_material", "outro"];
 const IMPORTANCE = ["informativa", "recomendada", "essencial"];
@@ -124,7 +126,7 @@ export default function CommercialAdmin() {
     } catch { /* A consulta principal exibira falhas relevantes. */ }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (tab === "planejamento") { loadVersion.current++; setBusy(false); return; } void load(); }, [load, tab]);
   useEffect(() => { void loadReferences(); }, [loadReferences]);
 
   async function mutate(resource: Tab, payload: Row, success: string) {
@@ -148,7 +150,7 @@ export default function CommercialAdmin() {
     {message ? <div className="admin-alert success" role="status">{message}</div> : null}
     {error ? <div className="admin-alert error" role="alert">{error}</div> : null}
 
-    <form className="commercial-toolbar" onSubmit={submitSearch}>
+    {tab !== "planejamento" ? <form className="commercial-toolbar" onSubmit={submitSearch}>
       {tab !== "liberacoes" && tab !== "anki_tutoriais" ? <label>Busca<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filtrar registros" /></label> : null}
       {tab === "materiais" ? <label>Lei<LawSearchSelect options={lawOptions} value={filters.lei_id ?? ""} onChange={(lei_id) => setFilters({ ...filters, lei_id })} emptyLabel="Todas as leis" placeholder="Pesquisar lei…" /></label> : null}
       {tab === "produtos" ? <><label>Tipo<select value={filters.tipo_produto ?? ""} onChange={(event) => setFilters({ ...filters, tipo_produto: event.target.value })}><option value="">Todos os tipos</option>{["lei_avulsa", "combo", "edital", "assinatura", "outro"].map((item) => <option key={item} value={item}>{item.replace("_", " ")}</option>)}</select></label><label>Status<select value={filters.ativo ?? ""} onChange={(event) => setFilters({ ...filters, ativo: event.target.value })}><option value="">Todos os status</option><option value="true">Ativo</option><option value="false">Inativo</option></select></label></> : null}
@@ -156,15 +158,16 @@ export default function CommercialAdmin() {
       {tab === "aquisicoes" ? <><label>Status<select value={filters.status ?? ""} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">Todos</option><option value="ativo">Ativo</option><option value="reembolso_solicitado">Reembolso solicitado</option><option value="cancelado">Cancelado</option><option value="reembolsado">Reembolsado</option></select></label><label>Origem<select value={filters.origem ?? ""} onChange={(event) => setFilters({ ...filters, origem: event.target.value })}><option value="">Todas</option>{ORIGENS.map((item) => <option key={item}>{item}</option>)}</select></label></> : null}
       {tab === "auditoria" ? <><label>Ator (UUID)<input value={filters.ator_user_id ?? ""} onChange={(event) => setFilters({ ...filters, ator_user_id: event.target.value })} /></label><label>Ação<input value={filters.acao ?? ""} onChange={(event) => setFilters({ ...filters, acao: event.target.value })} /></label><label>Entidade<input value={filters.entidade ?? ""} onChange={(event) => setFilters({ ...filters, entidade: event.target.value })} /></label><label>De<input type="datetime-local" value={filters.de ?? ""} onChange={(event) => setFilters({ ...filters, de: event.target.value })} /></label><label>Até<input type="datetime-local" value={filters.ate ?? ""} onChange={(event) => setFilters({ ...filters, ate: event.target.value })} /></label></> : null}
       {tab !== "liberacoes" && tab !== "anki_tutoriais" ? <button className="admin-button secondary" disabled={busy}>Filtrar</button> : null}
-    </form>
+    </form> : null}
 
+    {tab === "planejamento" ? <CommercialSalesPlanning products={products.map((product) => ({ id: text(product.id), name: text(product.nome), type: text(product.tipo_produto) }))} /> : null}
     {tab === "produtos" ? <ProductPanel rows={result.items} laws={laws} editing={editing} setEditing={setEditing} busy={busy} mutate={mutate} /> : null}
     {tab === "aquisicoes" ? <AcquisitionPanel rows={result.items} student={student} setStudent={(item) => { setStudent(item); setFilters(item ? { ...filters, aluno_id: text(item.id) } : Object.fromEntries(Object.entries(filters).filter(([key]) => key !== "aluno_id"))); setPage(1); }} products={products} filters={filters} setFilters={setFilters} lawCount={selectedProductLawCount} busy={busy} mutate={mutate} /> : null}
     {tab === "liberacoes" ? <ReleasePanel rows={result.items} student={student} setStudent={(item) => { setStudent(item); setFilters(item ? { aluno_id: text(item.id) } : {}); setPage(1); }} laws={laws} busy={busy} mutate={mutate} reload={load} /> : null}
     {tab === "anki_tutoriais" ? <AnkiTutorialsPanel rows={result.items} busy={busy} mutate={mutate} /> : null}
     {tab === "auditoria" ? <AuditPanel rows={result.items} /> : null}
     {busy ? <p className="commercial-loading">Carregando…</p> : null}
-    {tab !== "anki_tutoriais" ? <footer className="commercial-pagination"><span>{result.total} registro(s)</span><button type="button" disabled={busy || page <= 1} onClick={() => setPage(page - 1)}>Anterior</button><span>{page} / {result.pages}</span><button type="button" disabled={busy || page >= result.pages} onClick={() => setPage(page + 1)}>Próxima</button></footer> : null}
+    {tab !== "anki_tutoriais" && tab !== "planejamento" ? <footer className="commercial-pagination"><span>{result.total} registro(s)</span><button type="button" disabled={busy || page <= 1} onClick={() => setPage(page - 1)}>Anterior</button><span>{page} / {result.pages}</span><button type="button" disabled={busy || page >= result.pages} onClick={() => setPage(page + 1)}>Próxima</button></footer> : null}
   </section>;
 }
 
