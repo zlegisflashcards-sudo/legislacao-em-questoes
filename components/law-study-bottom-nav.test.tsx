@@ -19,7 +19,7 @@ describe("navegação responsiva dos modos da lei", () => {
     expect(source).toContain("grid-cols-2");
     expect(source).not.toContain('label: "Anki"');
     expect(source).toContain('icon: "/icons/anki.png"');
-    expect(source).toContain('icon: "/icons/legiscast.png"');
+    expect(source).toContain('icon: "🎙️"');
     expect(source).toContain('<Image src={item.icon}');
   });
 

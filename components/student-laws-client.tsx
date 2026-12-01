@@ -36,7 +36,7 @@ export function StudentLawsClient() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"library" | "shortcuts">(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("aba") === "atalhos" ? "shortcuts" : "library");
+  const [tab, setTab] = useState<"library" | "shortcuts">(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("aba") === "leis" ? "library" : "shortcuts");
 
   useEffect(() => {
     if (tab !== "library" || !loading) return;
@@ -66,7 +66,7 @@ export function StudentLawsClient() {
   function changeTab(nextTab: "library" | "shortcuts") {
     setTab(nextTab);
     const url = new URL(window.location.href);
-    if (nextTab === "shortcuts") url.searchParams.set("aba", "atalhos"); else url.searchParams.delete("aba");
+    if (nextTab === "library") url.searchParams.set("aba", "leis"); else url.searchParams.delete("aba");
     window.history.replaceState(null, "", url);
   }
   return <StudentStudyHub loading={loading} error={error} onRetry={() => { setError(""); setLoading(true); }} tab={tab} onTabChange={changeTab} library={<StudentLawsLibrary laws={laws} filteredLaws={filteredLaws} loading={loading} error={error} search={search} onSearch={setSearch} />} />;

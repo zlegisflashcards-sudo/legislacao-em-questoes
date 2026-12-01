@@ -10,7 +10,6 @@ const publicNavigation: readonly SiteNavigationItem[] = [
 ] as const;
 
 const profileNavigation: SiteNavigationItem = { label: "Meu perfil", href: "/conta" };
-const examNavigation: SiteNavigationItem = { label: "Meus Atalhos", href: "/minhas-leis?aba=atalhos" };
 
 export function legisQuestionsNavigation(authenticated: boolean | null): SiteNavigationItem {
   return authenticated === true
@@ -20,6 +19,6 @@ export function legisQuestionsNavigation(authenticated: boolean | null): SiteNav
 
 export function headerNavigation(authenticated: boolean | null): readonly SiteNavigationItem[] {
   return authenticated === true
-    ? [...publicNavigation, examNavigation, profileNavigation]
+    ? [...publicNavigation, profileNavigation]
     : publicNavigation;
 }

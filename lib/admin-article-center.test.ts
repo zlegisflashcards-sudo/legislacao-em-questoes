@@ -186,7 +186,7 @@ describe("Central do Artigo administrativa", () => {
     expect(server).toContain("getArticleSiblingContexts");
     expect(server).toContain('.from("questions").select("id,ordem,assunto")');
     expect(server).toContain("articleOrderStructure(item.ordem, item.assunto)");
-    expect(detail).toContain("Outros dispositivos deste artigo");
+    expect(detail).toContain("Dispositivos filhos");
     expect(detail).toContain("siblingHref(sibling.ordem)");
     expect(detail).toContain('key !== "aba"');
   });

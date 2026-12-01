@@ -22,17 +22,29 @@ export function SiteHeader() {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [unreadNotices, setUnreadNotices] = useState(0);
+  const [publicName, setPublicName] = useState("");
 
   useEffect(() => {
     let active = true;
+    let requestVersion = 0;
+    async function loadPublicName(userId: string | null) {
+      const version = ++requestVersion;
+      if (!userId) { if (active) setPublicName(""); return; }
+      const result = await supabase.from("perfis_publicos").select("nome_publico").eq("id", userId).maybeSingle();
+      if (active && version === requestVersion) setPublicName(result.data?.nome_publico?.trim() || "");
+    }
     void supabase.auth.getUser().then(({ data }) => {
-      if (active) setAuthenticated(Boolean(data.user));
+      if (active) { setAuthenticated(Boolean(data.user)); void loadPublicName(data.user?.id ?? null); }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setAuthenticated(Boolean(session?.user));
+      window.setTimeout(() => { if (active) void loadPublicName(session?.user?.id ?? null); }, 0);
     });
+    const onProfileUpdated = () => { void supabase.auth.getUser().then(({ data }) => { if (active) void loadPublicName(data.user?.id ?? null); }); };
+    window.addEventListener("student-profile-updated", onProfileUpdated);
     return () => {
       active = false;
+      window.removeEventListener("student-profile-updated", onProfileUpdated);
       listener.subscription.unsubscribe();
     };
   }, []);
@@ -48,7 +60,7 @@ export function SiteHeader() {
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [menuOpen]);
 
-  const navigation = headerNavigation(authenticated);
+  const navigation = headerNavigation(authenticated).map((item) => item.href === "/conta" && publicName ? { ...item, label: publicName } : item);
   const legisQuestions = legisQuestionsNavigation(authenticated);
   const closeMenu = () => setMenuOpen(false);
 
@@ -61,7 +73,7 @@ export function SiteHeader() {
         </Link>
 
         <nav aria-label="Navegação principal" className="hidden items-center gap-1 lg:flex">
-          {navigation.map((item) => item.href==="/conta" ? <Link key={item.label} href={item.href} className="rounded-lg px-3 py-2 text-sm font-bold text-slate-200 transition hover:bg-white/10 hover:text-white">{item.label}{unreadNotices? <span className="ml-1 rounded-full bg-red-500 px-1.5 py-0.5 text-xs text-white">{unreadNotices}</span>:null}</Link> : <NavigationLink key={item.label} item={item} />)}
+          {navigation.map((item) => item.href==="/conta" ? <Link key={item.href} href={item.href} title={item.label} className="inline-flex items-center rounded-lg px-3 py-2 text-sm font-bold text-slate-200 transition hover:bg-white/10 hover:text-white"><span className="max-w-36 truncate">{item.label}</span>{unreadNotices? <span className="ml-1 rounded-full bg-red-500 px-1.5 py-0.5 text-xs text-white">{unreadNotices}</span>:null}</Link> : <NavigationLink key={item.label} item={item} />)}
           <AdminPublicShortcut variant="panel" />
         </nav>
 

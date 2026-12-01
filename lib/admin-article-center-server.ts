@@ -8,6 +8,7 @@ import { articleOrderStructure } from "@/lib/article-order-structure";
 import { hasIncisoGranularityPending, validateQuestionStructure, type StructuralValidation } from "@/lib/question-structure-consistency";
 import { questionStructurePath, type QuestionStructurePathNode } from "@/lib/question-structure-path";
 import { resolveQuestionLegisBotLinks, type QuestionLegisBotResolution } from "@/lib/question-legisbot-links";
+import { isArticleQuestionInHierarchy } from "@/lib/article-question-hierarchy";
 
 const LIMIT = 40;
 
@@ -165,9 +166,18 @@ export async function getArticleCommunityComments(slug: string, ordem: string, f
 
 export async function getArticleQuestions(slug: string, ordem: string): Promise<ArticleQuestion[]> {
   await exigirAdministrador();
-  const result = await getSupabaseServerClient().from("questions").select("id,slug,ordem,pergunta,resposta,assunto,legislacao,titulo,structure_id,ativo,updated_at").eq("slug", slug.toLowerCase()).eq("ordem", ordem).eq("ativo", true).order("updated_at", { ascending: false }).limit(100);
-  if (result.error) throw new Error("Não foi possível carregar as questões do artigo.");
-  const rows = (result.data ?? []) as Omit<ArticleQuestion, "legisbotResolution">[];
+  const db = getSupabaseServerClient();
+  const articlePart = ordem.split(".")[0];
+  const rows: Omit<ArticleQuestion, "legisbotResolution">[] = [];
+  for (let offset = 0; ; offset += 500) {
+    let query = db.from("questions").select("id,slug,ordem,pergunta,resposta,assunto,legislacao,titulo,structure_id,ativo,updated_at").eq("slug", slug.toLowerCase()).eq("ativo", true);
+    query = /^\d+$/.test(articlePart) ? query.like("ordem", `${articlePart}.%`) : query.eq("ordem", ordem);
+    const result = await query.order("ordem").order("id").range(offset, offset + 499);
+    if (result.error) throw new Error("Não foi possível carregar as questões do artigo.");
+    const batch = (result.data ?? []) as Omit<ArticleQuestion, "legisbotResolution">[];
+    rows.push(...batch.filter((row) => isArticleQuestionInHierarchy(ordem, row.ordem)));
+    if (batch.length < 500) break;
+  }
   const resolutions = await resolveQuestionLegisBotLinks(rows.map((row) => ({ id: row.id, slug: row.slug, ordem: row.ordem })));
   const resolutionByQuestion = new Map(resolutions.map((item) => [item.questionId, item]));
   return rows.map((row) => ({ ...row, legisbotResolution: resolutionByQuestion.get(row.id) ?? { questionId: row.id, status: "sem_legisbot", legisbotId: null, ordem: null, source: null } }));

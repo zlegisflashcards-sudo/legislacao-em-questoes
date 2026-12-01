@@ -277,7 +277,7 @@ export function StudentAccount() {
     const { data: session } = await supabase.auth.getSession();
     const profileResult = await fetch("/api/aluno/perfil", { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.session?.access_token ?? ""}` }, body: JSON.stringify({ nome: name || null, telefone: phoneValue || null, nome_publico: publicName || null }) });
     const saved = await profileResult.json().catch(() => ({})) as { nome?: string | null; telefone?: string | null; nome_publico?: string; error?: string };
-    if (profileResult.ok) { setProfile({ ...profile, nome_publico: saved.nome_publico ?? publicName }); setFullName(saved.nome ?? name); setPhone(saved.telefone ?? phoneValue ?? ""); }
+    if (profileResult.ok) { setProfile({ ...profile, nome_publico: saved.nome_publico ?? publicName }); setFullName(saved.nome ?? name); setPhone(saved.telefone ?? phoneValue ?? ""); window.dispatchEvent(new Event("student-profile-updated")); }
     setMessage(profileResult.ok ? "Perfil atualizado." : saved.error || "Não foi possível salvar seu perfil.");
     setPending(false);
   }
