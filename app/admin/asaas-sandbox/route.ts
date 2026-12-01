@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const cookie = "__Secure-lf-asaas-pilot";
-const noStore = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
+const noStore = { "Cache-Control": "private, no-store", "Referrer-Policy": "same-origin" };
 
 function page(message: string, checkoutId?: string, pending = false, status = 200) {
   const checkout = checkoutId
