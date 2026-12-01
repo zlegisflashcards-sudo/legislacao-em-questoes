@@ -33,6 +33,6 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   const body = await request.json().catch(() => null) as { selected?: unknown } | null;
   if (!uuid.test(id) || !Array.isArray(body?.selected) || body.selected.length > 100 || body.selected.some((item: unknown) => typeof item !== "string" || !uuid.test(item)) || new Set(body.selected).size !== body.selected.length) return fail("Seleção inválida.", 400);
   const result = await getSupabaseServerClient().rpc("admin_definir_produto_upsells", { p_produto_id: id, p_recomendados: body.selected });
-  if (result.error) return fail("Não foi possível salvar os upsells. Verifique a categoria e os produtos selecionados.", 400);
+  if (result.error) return fail("Não foi possível salvar os upsells. Verifique o tipo do produto e os produtos selecionados.", 400);
   return Response.json({ saved: true }, { headers });
 }

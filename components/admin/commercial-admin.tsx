@@ -406,7 +406,7 @@ function ProductPanel({ rows, laws, editing, setEditing, busy, mutate }: PanelPr
     <textarea name="observacao_administrativa" defaultValue={text(editing?.observacao_administrativa)} placeholder="Observação administrativa" /><input name="ordem" type="number" min="0" defaultValue={text(editing?.ordem) || "0"} required />
     <select name="ativo" defaultValue={editing?.ativo === false ? "false" : "true"}><option value="true">Ativo</option><option value="false">Inativo</option></select>
     {editing ? <CompositionEditor key={text(editing.id)} product={editing} laws={laws} busy={busy} mutate={mutate} /> : <p className="commercial-selection">Salve o produto primeiro para editar a composição de leis.</p>}
-    {editing && productType === "lei_avulsa" && Array.isArray(editing.leis) && editing.leis.some((link) => { const law = laws.find((item) => text(item.id) === text(object(link).lei_id)); return /^legisla.*espec.fic/i.test(text(law?.categoria)); }) ? <ProductUpsells key={text(editing.id)} productId={text(editing.id)} /> : null}
+    {editing && productType === "lei_avulsa" ? <ProductUpsells key={text(editing.id)} productId={text(editing.id)} /> : null}
   </EditForm></>}</>;
 }
 

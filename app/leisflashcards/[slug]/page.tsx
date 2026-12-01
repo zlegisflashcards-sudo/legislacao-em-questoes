@@ -164,8 +164,7 @@ async function carregarProdutoCatalogo(slug: string): Promise<ProdutoCatalogo | 
     const preco = typeof rawPrice === "number" && Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : typeof rawPrice === "string" && /^\d+(?:\.\d{1,2})?$/.test(rawPrice) ? Number(rawPrice) : null;
     const recordsEnabled = "records_enabled" in produto.data && produto.data.records_enabled === true;
     let upsells: ProdutoCatalogo["upsells"] = [];
-    const isSpecific = (vinculos.data ?? []).some((link) => { const law = Array.isArray(link.leis) ? link.leis[0] : link.leis; return /^legisla.*espec.fic/i.test(String(law?.categoria ?? "")); });
-    if (produto.data.tipo_produto === "lei_avulsa" && isSpecific) {
+    if (produto.data.tipo_produto === "lei_avulsa") {
       const saved = await supabase.from("produto_upsells").select("recomendado_id,ordem").eq("produto_id", produto.data.id).order("ordem");
       const ids = (saved.data ?? []).map((item) => String(item.recomendado_id));
       if (!saved.error && ids.length) {
