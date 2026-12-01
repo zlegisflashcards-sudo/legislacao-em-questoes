@@ -200,7 +200,7 @@ describe("interface das leis adquiridas", () => {
     expect(card).toContain("grid min-w-0 gap-5");
     expect(card).toContain("w-full");
     expect(card).toContain("break-words text-xl font-black leading-6");
-    expect(card).toContain("grid gap-3 sm:grid-cols-3");
+    expect(card).toContain("grid gap-3 sm:grid-cols-2");
   });
 
   it("lista somente as leis liberadas, sem estado local de configuração do Anki", () => {
@@ -210,8 +210,9 @@ describe("interface das leis adquiridas", () => {
     expect(client).not.toContain("laws.length + 1");
   });
 
-  it("oferece os três acessos sem exibir metadados editoriais ou campos privados", () => {
-    for (const expected of ["law.titulo", "studyContextName", "studyContextKind", 'src="/icons/anki.png"', ">Legis Questões", '<ScannerIcon className="h-5 w-5" /><span>Lei Interativa</span>', "interactiveLawHref"]) expect(card).toContain(expected);
+  it("oferece Questões e LegisCast sem exibir metadados editoriais ou campos privados", () => {
+    for (const expected of ["law.titulo", "studyContextName", "studyContextKind", 'src="/icons/anki.png"', ">Legis Questões"]) expect(card).toContain(expected);
+    expect(card).not.toContain("Lei Interativa");
     expect(card).toContain('const lawHref = isScope ?');
     expect(card).toContain("href={lawHref}");
     expect(card).toContain('const legiscastHref = `/estudar/lei/${encodeURIComponent(law.slug)}/legiscast${isScope ? `?recorte_id=${encodeURIComponent(scopeId)}` : ""}`;');
@@ -246,10 +247,9 @@ describe("interface das leis adquiridas", () => {
     }
   });
 
-  it("ativa as rotas seguras de estudo, Lei Interativa e LegisCast sem alterar o edital", () => {
+  it("ativa as rotas de estudo e LegisCast sem alterar o edital", () => {
     expect(client).toContain('const lawHref = isScope ?');
-    expect(client).toContain('const interactiveLawHref = `/legisbot/${encodeURIComponent(law.slug)}${scopeId ?');
-    expect(client).toContain('href={interactiveLawHref}');
+    expect(client).not.toContain('href={interactiveLawHref}');
     expect(card).not.toContain('ankiHref');
     expect(card).toContain('href={legiscastHref}');
     expect(client).not.toContain('/api/aluno/editais');

@@ -8,20 +8,19 @@ const legiscastPage = readFileSync("app/estudar/lei/[slug]/legiscast/page.tsx", 
 const interactiveLawClient = readFileSync("app/legisbot/[slug]/continuous-reading-authorized-client.tsx", "utf8");
 
 describe("navegação responsiva dos modos da lei", () => {
-  it("oferece Questões, Lei Interativa e o LegisCast independente na barra", () => {
+  it("oferece Questões e LegisCast na barra", () => {
     expect(source).toContain('suffix: ""');
     expect(source).not.toContain('suffix: "/anki"');
-    expect(source).toContain('mode: "legiscast" as const, label: "LegisCast", icon: "🎙️", suffix: "/legiscast"');
-    expect(source).toContain('label: "Lei Interativa"');
-    expect(source).toContain('mode: "lei_interativa"');
-    expect(source).toContain('return `/legisbot/${encodeURIComponent(slug)}${recorteId ?');
+    expect(source).toContain('label: "LegisCast"');
+    expect(source).not.toContain('label: "Lei Interativa"');
+    expect(source).toContain('suffix: "/legiscast"');
     expect(source).toContain('return `/estudar/lei/${encodeURIComponent(slug)}${suffix}${recorteId ?');
     expect(source).toContain("?recorte_id=${encodeURIComponent(recorteId)}");
-    expect(source).toContain("grid-cols-3");
+    expect(source).toContain("grid-cols-2");
     expect(source).not.toContain('label: "Anki"');
     expect(source).toContain('icon: "/icons/anki.png"');
-    expect(source).toContain('item.mode === "lei_interativa" ? <ScannerIcon className={mobile ? "h-6 w-6" : "h-[22px] w-[22px]"} />');
-    expect(source).toContain('item.mode === "questoes" ? <Image');
+    expect(source).toContain('icon: "/icons/legiscast.png"');
+    expect(source).toContain('<Image src={item.icon}');
   });
 
   it("mantém a barra inferior no mobile e unifica a pill lateral em tablet e desktop", () => {

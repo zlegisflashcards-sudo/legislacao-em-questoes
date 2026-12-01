@@ -273,15 +273,10 @@ describe("player Legis Questões", () => {
     expect(styles).toContain('overflow-wrap:anywhere');
   });
 
-  it("abre cada item estrutural em uma nova aba na Lei Interativa da lei corrente", () => {
-    expect(player).toContain('const interactiveLawHref = slug ? `/legisbot/${encodeURIComponent(slug)}` : "";');
-    expect(player).toContain('href={recorteId === null ? interactiveLawHref');
-    expect(player).toContain('readingIds.has(node.id)');
-    expect(player).toContain('structure_id=${node.id}');
-    expect(player).toContain('target="_blank"');
-    expect(player).toContain('rel="noopener noreferrer"');
-    expect(player).toContain('na Lei Interativa');
-    expect(player).not.toContain('legiscastHref(node.id)');
+  it("mostra a localização sem atalhos para a Lei Interativa", () => {
+    const structurePath = player.slice(player.indexOf('function StructurePath'), player.indexOf('function PlayerCard'));
+    expect(structurePath).toContain('{node.nome}');
+    expect(structurePath).not.toContain('/legisbot/');
   });
 
   it("renderiza somente a questão atual no estudo livre", () => {
