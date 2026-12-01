@@ -16,3 +16,15 @@ export function mustChooseLawStudyContext<T extends StudyContextOption>(contexts
 export function shouldShowLawStudyContextSelector<T extends StudyContextOption>(contexts: T[], requestedScopeId: string | null, requestedFullContext = false) {
   return mustChooseLawStudyContext(contexts, requestedScopeId, requestedFullContext);
 }
+
+/** Usa a seleção de questões efetivamente liberada pelo servidor, incluindo filtros por artigo.
+ * Uma estrutura só não basta: ela pode conter artigos fora do recorte. */
+export function questionsForLawStudyContext<T extends { id: string }>(
+  questions: T[],
+  context: (StudyContextOption & { questionIds?: readonly string[] }) | null,
+): T[] {
+  if (!context) return [];
+  if (context.recorteId === null) return questions;
+  const scopedIds = new Set(context.questionIds ?? []);
+  return questions.filter((question) => scopedIds.has(question.id));
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mustChooseLawStudyContext, selectLawStudyContext, shouldShowLawStudyContextSelector } from "./law-study-context-selection";
+import { mustChooseLawStudyContext, questionsForLawStudyContext, selectLawStudyContext, shouldShowLawStudyContextSelector } from "./law-study-context-selection";
 
 const full = { recorteId: null, nome: "Lei completa" };
 const pmerj = { recorteId: "3512e6c7-df4b-486a-85e6-8d16f535c3ae", nome: "PMERJ" };
@@ -50,5 +50,26 @@ describe("seleção explícita de contexto de estudo", () => {
       expect(selectLawStudyContext([full, pmerj], null), `lei completa: ${campaignStatus}`).toEqual(full);
       expect(selectLawStudyContext([full, pmerj], pmerj.recorteId), `recorte: ${campaignStatus}`).toEqual(pmerj);
     }
+  });
+});
+
+describe("questões exibidas na árvore do Estudo Livre", () => {
+  const allowed = { id: "art-155", structure_id: 8 };
+  const outside = { id: "art-158", structure_id: 8 };
+  const other = { id: "art-159", structure_id: 9 };
+  const questions = [allowed, outside, other];
+
+  it("respeita o filtro do servidor mesmo quando dois artigos estão na mesma estrutura", () => {
+    expect(questionsForLawStudyContext(questions, { ...pmerj, questionIds: [allowed.id] })).toEqual([allowed]);
+  });
+
+  it("não amplia o recorte se a seleção autorizada estiver vazia ou ausente", () => {
+    expect(questionsForLawStudyContext(questions, { ...pmerj, questionIds: [] })).toEqual([]);
+    expect(questionsForLawStudyContext(questions, pmerj)).toEqual([]);
+    expect(questionsForLawStudyContext(questions, null)).toEqual([]);
+  });
+
+  it("mantém a visualização integral quando o contexto selecionado é a lei completa", () => {
+    expect(questionsForLawStudyContext(questions, full)).toEqual(questions);
   });
 });
