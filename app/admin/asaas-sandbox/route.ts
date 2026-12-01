@@ -109,8 +109,12 @@ export async function POST(req: NextRequest) {
     const request = { key, id: active.c };
     const p = action === "simular" ? await simulatePilotPayment(request) : await observePilotPayment(request);
     return page(messages[p.state as keyof typeof messages], active.c, p.state === "pending");
-  } catch {
+  } catch (error) {
+    const providerStatus = (error as { providerStatus?: unknown })?.providerStatus;
+    const message = typeof providerStatus === "number" && Number.isInteger(providerStatus) && providerStatus >= 400 && providerStatus <= 599
+      ? "O Sandbox recusou o checkout (HTTP " + providerStatus + ")."
+      : "Não foi possível concluir a ação no Sandbox. Nenhum acesso foi liberado.";
     // Não retornar payload do provedor, dados cadastrais ou qualquer credencial.
-    return page("Não foi possível concluir a ação no Sandbox. Confira a configuração e tente consultar de novo.", active?.c, false, 502);
+    return page(message, active?.c, false, 502);
   }
 }
