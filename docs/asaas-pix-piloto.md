@@ -17,3 +17,16 @@ A Hotmart, os botões públicos e as compras de produção não mudam. O adaptad
 - Depois da aprovação do piloto, oferecer a Asaas para um único avulso, com a Hotmart intacta. Expandir para outros produtos e cartão só depois da conciliação e suporte testados.
 
 Referências: [Checkout para Pix](https://docs.asaas.com/docs/checkout-for-pix) e [eventos](https://docs.asaas.com/docs/checkout-events).
+
+
+## Painel privado da prévia
+
+A rota `/admin/asaas-sandbox` só existe para a branch `feat/asaas-pix-sandbox` no ambiente Preview da Vercel. Usa a sessão administrativa existente e não grava pedidos, alunos ou concessões no Supabase de produção. O domínio da prévia é obtido das variáveis de sistema Vercel da implantação, por isso esta rota não precisa de `ASAAS_SANDBOX_PREVIEW_ORIGIN`. O CLI separado ainda precisa dela.
+
+1. Salve a chave nova do Sandbox em `ASAAS_SANDBOX_API_KEY`, como variável sensível só da branch Preview. Nunca use uma chave de produção.
+2. Após novo deploy da branch, abra `/admin/asaas-sandbox` no domínio da prévia. Entre com a conta administrativa autorizada.
+3. Crie uma sessão de teste com os itens fictícios *Lei integral* (R$ 5) e *Recorte* (R$ 4). Use apenas dados fictícios na página do Sandbox e não pague com seu banco.
+4. Gere o QR no Sandbox. Volte ao painel e clique em **Consultar Pix de teste**. Se a cobrança Pix de R$ 9 ligada ao checkout aparecer pendente, o painel oferece **Simular pagamento no Sandbox**.
+5. A confirmação exibida é resultado da consulta autenticada ao Sandbox, não do retorno do navegador. Compare a sessão e o valor. O painel não concede acesso ao aluno.
+
+Para a próxima fase, testar a notificação da Asaas num receptor de homologação com armazenamento isolado, persistência idempotente do evento e da concessão, reembolso e respeito ao limite do recorte. O painel acima não é o carrinho de produção e não substitui a Hotmart.
