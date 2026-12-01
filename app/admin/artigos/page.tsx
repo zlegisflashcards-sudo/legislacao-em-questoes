@@ -17,6 +17,7 @@ import styles from "@/components/admin/article-context-filter.module.css";
 import { ArticleReadingIntegrity } from "@/components/admin/article-reading-integrity";
 import { listArticleLegisBotConflicts, type ArticleLegisBotConflict } from "@/lib/admin-article-legisbot-conflicts";
 import { ArticleBlockComposition } from "@/components/admin/article-block-composition";
+import { AdminCentersNavigation } from "@/components/admin/admin-centers-navigation";
 
 export const dynamic = "force-dynamic";
 const one = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] ?? "" : value ?? "";
@@ -60,6 +61,7 @@ export default async function AdminArticlesPage({ searchParams }: { searchParams
 
   return <main className="admin-shell article-center-shell">
     <Link className="admin-central-link" href="/admin">← Central Administrativa</Link>
+    <AdminCentersNavigation current="artigos" lawSlug={lawFilter} />
     <header className="admin-header"><div><div className="admin-eyebrow">Camada da Lei</div><h1>Artigos e dispositivos</h1><p>Escolha a lei para trabalhar nos seus artigos. LegisBot, comentários, mapeamento e pendências abaixo sempre respeitam esse contexto.</p></div></header>
     <form className={`article-context-filter ${styles.contextFilter}`} aria-label="Contexto da lei"><input type="hidden" name="aba" value={tab}/>{query ? <input type="hidden" name="q" value={query}/> : null}{tab === "artigos" && requestedStructure ? <input type="hidden" name="estrutura" value={requestedStructure}/> : null}<ArticleLawCombobox laws={laws} value={lawFilter}/><label>Ordenar pelo campo ordem<select name="ordem_sort" defaultValue={orderDirection}><option value="asc">Ordem crescente</option><option value="desc">Ordem decrescente</option></select></label><button className="admin-button secondary">Aplicar contexto</button></form>
     <nav className={`article-tabs ${styles.tabs}`} aria-label="Áreas da lei selecionada"><Link className={tab === "artigos" ? "active" : ""} href={tabHref("artigos")}>Artigos</Link><Link className={tab === "conflitos" ? "active has-conflict" : "has-conflict"} href={tabHref("conflitos")}>Conflitos de artigos</Link><Link className={tab === "mapeamento" ? "active" : ""} href={tabHref("mapeamento")}>Mapeamento</Link><Link className={tab === "legisbot" ? "active" : ""} href={tabHref("legisbot")}>LegisBot</Link><Link className={tab === "comentarios" ? "active" : ""} href={tabHref("comentarios")}>Comentários</Link></nav>

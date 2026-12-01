@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AdminLawListFilters } from "@/components/admin/admin-law-list-filters";
+import { AdminCentersNavigation } from "@/components/admin/admin-centers-navigation";
 import { exigirAdministrador } from "@/lib/admin-auth";
 import { listAdminLawCenterLaws } from "@/lib/admin-law-center-server";
 import { publicationStatusLabel } from "@/lib/publication-status";
@@ -37,6 +38,7 @@ export default async function AdminLawsPage({ searchParams }: { searchParams: Pr
   const scopeQuery = scope.toString();
   return <main className="admin-shell commercial-admin-shell">
     <Link className="admin-central-link" href="/admin">← Central Administrativa</Link>
+    <AdminCentersNavigation current="leis" />
     <header className="admin-header"><div><div className="admin-eyebrow">Administração de conteúdo</div><h1>Central das Leis</h1><p>Selecione uma lei uma vez para administrar seus dados e sua estrutura.</p></div><Link className="admin-button primary" href="/admin/leis/nova">Nova lei</Link></header>
     <AdminLawListFilters query={query} conference={result.conference} products={result.products} productId={result.selectedProduct?.id ?? ""} categories={result.categories} category={result.selectedCategory} />
     <section className="mt-5 grid gap-3" aria-label="Leis cadastradas">
