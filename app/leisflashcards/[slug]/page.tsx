@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { loadPackageLawDetails, packageLawDetailHref } from "@/lib/package-law-details";
 import {
   encontrarLegislacaoPorSlug,
   getVadeMecumHotmartUrl,
@@ -31,6 +32,7 @@ type LegislacaoPageProps = {
   params: Promise<{
     slug: string;
   }>;
+  searchParams?: Promise<{ pacote?: string | string[] }>;
 };
 
 const siteUrl = new URL(
@@ -314,8 +316,22 @@ export async function generateMetadata({
   });
 }
 
-export default async function LegislacaoPage({ params }: LegislacaoPageProps) {
+export default async function LegislacaoPage({ params, searchParams }: LegislacaoPageProps) {
   const { slug } = await params;
+  const pacote = (await searchParams)?.pacote;
+  if (pacote !== undefined) {
+    if (typeof pacote !== "string") notFound();
+
+    const details = await loadPackageLawDetails({ packageSlug: pacote, lawSlug: slug });
+    if (!details) notFound();
+
+    // Only a confirmed offer for this law can override the details-only page.
+    if (details.standaloneSlug) {
+      redirect(`/leisflashcards/${encodeURIComponent(details.standaloneSlug)}`);
+    }
+    return <PaginaLeiNoPacote details={details} />;
+  }
+
   const produto = await carregarProdutoCatalogo(slug);
 
   if (produto) {
@@ -514,6 +530,26 @@ export default async function LegislacaoPage({ params }: LegislacaoPageProps) {
   );
 }
 
+async function PaginaLeiNoPacote({ details }: { details: NonNullable<Awaited<ReturnType<typeof loadPackageLawDetails>>> }) {
+  // The catalog shows the whole law's public structure, not any paid study material.
+  const [contentTree, commercialSummary] = details.showPublicContent ? await Promise.all([
+    loadPublicLawContentTree({ lawId: details.lawId }),
+    loadPublicLawCommercialSummary({ lawId: details.lawId }),
+  ]) : [null, null];
+  return <div className="min-h-full bg-[#171a21] text-white">
+    <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-10 sm:px-6 sm:py-14">
+      <a href={`/leisflashcards/${encodeURIComponent(details.packageSlug)}`} className="text-sm font-semibold text-slate-300 hover:text-blue-300">← Voltar para {details.packageName}</a>
+      <div className="space-y-4">
+        <p className="text-sm font-semibold uppercase tracking-wide text-blue-300">Legis Flashcards</p>
+        <h1 className="text-4xl font-bold leading-tight sm:text-5xl">{details.lawTitle}</h1>
+        <p className="font-semibold text-blue-200">{details.showPublicContent ? "Disponível no pacote do edital" : "Em breve no pacote do edital"}</p>
+      </div>
+      {commercialSummary ? <><LegislationState summary={commercialSummary} /><LawModules summary={commercialSummary} /></> : null}
+      {contentTree ? <PublicLawContentTree tree={contentTree} /> : null}
+    </div>
+  </div>;
+}
+
 async function PaginaProduto({ produto }: { produto: ProdutoCatalogo }) {
   const video = produto.videoDemoUrl ? getYoutubeEmbedUrl(produto.videoDemoUrl) : null;
   const isLeiAvulsa = produto.tipoProduto === "lei_avulsa";
@@ -551,7 +587,7 @@ async function PaginaProduto({ produto }: { produto: ProdutoCatalogo }) {
       {avulsa && commercialSummary && !produto.freeScope ? <LawModules summary={commercialSummary} /> : null}
       <section className="space-y-5"><div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-sm font-semibold uppercase tracking-wide text-blue-300">Conteúdo incluído</p><h2 className="mt-1 text-2xl font-black">Leis do produto</h2></div>{!isLeiAvulsa && resumoLeis ? <p className="font-black text-slate-200">{resumoLeis}</p> : null}</div>
         {produto.leis.length ? <div className="grid gap-3 sm:grid-cols-2">{produto.leis.map((lei) => {
-          const lawHref = lei.slug ? `/leisflashcards/${encodeURIComponent(lei.slug)}${lei.recorteId ? `?recorte_id=${encodeURIComponent(lei.recorteId)}` : ""}` : null;
+          const lawHref = lei.slug ? packageLawDetailHref(produto.slug, lei.slug) : null;
           const content = <><div className="min-w-0"><h3 className="font-black">{lei.titulo}</h3>{lei.recorteId ? <span className="mt-2 inline-flex rounded-full bg-blue-100 px-2.5 py-1 text-xs font-black uppercase tracking-wide text-blue-900">{produto.freeScope ? "Recorte gratuito" : "Recorte de acordo com edital"}</span> : null}</div><span className="flex shrink-0 items-center gap-3">{lei.emBreve ? <span className="text-sm font-bold text-[#062a5f]">Em breve</span> : lei.flashcards !== null ? <span className="text-sm font-bold text-[#062a5f]">{lei.flashcards.toLocaleString("pt-BR")} flashcards</span> : null}{isProdutoComposto && lawHref ? <span className="text-xl font-black text-blue-700" aria-hidden="true">→</span> : null}</span></>;
           return isProdutoComposto && lawHref ? <a key={lei.id} href={lawHref} className="flex items-center justify-between gap-4 rounded-lg border border-slate-700 bg-white p-5 text-slate-950 transition hover:border-blue-400 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300">{content}</a> : <article key={lei.id} className="flex items-center justify-between gap-4 rounded-lg border border-slate-700 bg-white p-5 text-slate-950">{content}</article>;
         })}</div> : <p className="rounded-lg border border-slate-700 bg-slate-900/70 p-5 text-slate-200">Este produto ainda não possui leis vinculadas.</p>}</section>
