@@ -74,9 +74,15 @@ describe("página comercial de produto", () => {
 
   it("abre cada lei de combo ou edital na rota reutilizável da própria lei", () => {
     expect(source).toContain("isCompositeLawProduct(produto.tipoProduto)");
-    expect(source).toContain("/leisflashcards/${encodeURIComponent(lei.slug)}");
-    expect(source).toContain("recorte_id=${encodeURIComponent(lei.recorteId)}");
+    expect(source).toContain("packageLawDetailHref(produto.slug, lei.slug)");
     expect(source).toContain("isProdutoComposto && lawHref");
+  });
+
+  it("a página sem venda monta a vitrine integral sem renderizar aquisição ou estudo", () => {
+    const details = source.slice(source.indexOf("async function PaginaLeiNoPacote"), source.indexOf("async function PaginaProduto"));
+    expect(details).toContain("Disponível no pacote do edital");
+    expect(details).toContain("loadPublicLawContentTree({ lawId: details.lawId })");
+    expect(details).not.toMatch(/PurchaseCard|FreeProductCard|recorteId|hotmartUrl|preco|Adquirir|download/i);
   });
 
   it("exibe a sala de Records apenas quando o produto a mantém habilitada", () => {
