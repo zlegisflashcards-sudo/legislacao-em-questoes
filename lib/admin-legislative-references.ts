@@ -318,7 +318,10 @@ export async function clearLegislativeReferences(lawSlug: string) {
   return { removed: existing.count ?? 0 };
 }
 
-type DocumentImportStructureStatus = "selecionada" | "documento" | "sem_marcador" | "caminho_incompleto" | "nao_encontrado" | "ambiguo" | "conflito";
+// Formal structure was checked against the official text before enabling this exception.
+const DOCUMENT_IMPORT_UNSTRUCTURED_ACTS = new Set(["d6029"]);
+
+type DocumentImportStructureStatus = "direto_na_lei" | "selecionada" | "documento" | "sem_marcador" | "caminho_incompleto" | "nao_encontrado" | "ambiguo" | "conflito";
 type DocumentImportOperation = "criar" | "preencher" | "preservar" | "vincular";
 
 function documentStructureSelections(raw: unknown) {
@@ -340,6 +343,7 @@ function documentLinkExistingOrders(raw: unknown) {
 }
 
 function documentStructureReason(status: DocumentImportStructureStatus, trail: string[] | undefined, currentPath: string | null, expectedPath: string | null) {
+  if (status === "direto_na_lei") return "Ato sem divisões formais. O bloco ficará vinculado diretamente à lei.";
   if (status === "documento") return "Caminho estrutural reconhecido no documento.";
   if (status === "selecionada") return "Estrutura escolhida explicitamente nesta prévia.";
   if (status === "sem_marcador") return "O documento não informou marcador de estrutura para este bloco.";
@@ -369,6 +373,14 @@ async function documentImportPreview(lawSlug: string, name: string, bytes: Uint8
   const structureResult = await db.from("law_structure").select("id,parent_id,nome,ordem").eq("lei_id", law.data.id).eq("ativo", true).order("ordem").order("id");
   if (structureResult.error) throw new Error("Não foi possível consultar as estruturas cadastradas da lei.");
   const structures = (structureResult.data ?? []) as Array<{ id: number; parent_id: number | null; nome: string; ordem: number }>;
+  // Never infer an unstructured act from missing active nodes alone: an
+  // incomplete registration or even an inactive node still requires review.
+  let directToLaw = false;
+  if (DOCUMENT_IMPORT_UNSTRUCTURED_ACTS.has(slug) && structures.length === 0 && parsed.structureMarkers.length === 0) {
+    const registered = await db.from("law_structure").select("id").eq("lei_id", law.data.id).limit(1);
+    if (registered.error) throw new Error("Não foi possível consultar as estruturas cadastradas da lei.");
+    directToLaw = Array.isArray(registered.data) && registered.data.length === 0;
+  }
   const byId = new Map(structures.map((structure) => [Number(structure.id), structure]));
   const pathOf = (structure: { id: number; parent_id: number | null; nome: string }) => {
     const path: string[] = [];
@@ -393,11 +405,11 @@ async function documentImportPreview(lawSlug: string, name: string, bytes: Uint8
       throw new Error(`O bloco ${reference.ordem} já possui um caminho estrutural inequívoco no documento; não é permitido substituí-lo pela prévia.`);
     }
     const resolvedStructureId = selectedStructureId ?? matched.structureId;
-    let structureStatus: DocumentImportStructureStatus = selectedStructureId ? "selecionada" : matched.status;
+    let structureStatus: DocumentImportStructureStatus = selectedStructureId ? "selecionada" : directToLaw ? "direto_na_lei" : matched.status;
     const storedReference = existing.get(reference.ordem);
     const existingPath = storedReference?.structureId ? pathOf(byId.get(storedReference.structureId) ?? { id: storedReference.structureId, parent_id: null, nome: "estrutura removida" }).join(" › ") : null;
     const resolvedPath = resolvedStructureId ? pathOf(byId.get(resolvedStructureId)!).join(" › ") : null;
-    if (storedReference?.structureId && resolvedStructureId && storedReference.structureId !== resolvedStructureId) structureStatus = "conflito";
+    if (storedReference?.structureId && (directToLaw || (resolvedStructureId !== null && storedReference.structureId !== resolvedStructureId))) structureStatus = "conflito";
     const linkExisting = Boolean(storedReference?.hasLegislation && !storedReference.structureId && linkExistingOrders.has(reference.ordem));
     if (linkExisting && !resolvedStructureId) throw new Error(`Escolha uma estrutura válida antes de vincular o bloco ${reference.ordem}.`);
     if (linkExisting && !storedReference?.hasLegislation) throw new Error(`O bloco ${reference.ordem} não possui texto existente para vincular sem alterar texto.`);
@@ -406,7 +418,7 @@ async function documentImportPreview(lawSlug: string, name: string, bytes: Uint8
       ...reference,
       structureId: resolvedStructureId ?? null,
       structureStatus,
-      structurePath: resolvedPath,
+      structurePath: structureStatus === "direto_na_lei" ? "Direto na lei" : resolvedPath,
       structureCandidates: matched.candidatePaths,
       structureReason: documentStructureReason(structureStatus, reference.structureTrail, existingPath, resolvedPath),
       operation,
@@ -416,7 +428,7 @@ async function documentImportPreview(lawSlug: string, name: string, bytes: Uint8
       existingHasStructure: Boolean(storedReference?.structureId),
     };
   });
-  const blockers = candidates.filter((reference) => !reference.structureId || ["sem_marcador", "caminho_incompleto", "nao_encontrado", "ambiguo", "conflito"].includes(reference.structureStatus));
+  const blockers = candidates.filter((reference) => reference.structureStatus !== "direto_na_lei" && (!reference.structureId || ["sem_marcador", "caminho_incompleto", "nao_encontrado", "ambiguo", "conflito"].includes(reference.structureStatus)));
   return { slug, lawId: Number(law.data.id), existing, structures: structures.map((structure) => ({ id: Number(structure.id), path: pathOf(structure).join(" › ") })), references: candidates, rejected: parsed.rejected, blockers };
 }
 
@@ -472,12 +484,12 @@ export async function importLegislativeDocument(input: { lawSlug: string; name: 
       continue;
     }
     if (reference.operation === "criar") {
-      const inserted = await db.from("legislative_references").insert({ lei_id: preview.lawId, slug: preview.slug, ordem: reference.ordem, identificacao: reference.identification, legislacao: reference.legislation, preparado_em: new Date().toISOString(), situacao: "preparada", structure_id: reference.structureId! }).select("id").maybeSingle();
+      const inserted = await db.from("legislative_references").insert({ lei_id: preview.lawId, slug: preview.slug, ordem: reference.ordem, identificacao: reference.identification, legislacao: reference.legislation, preparado_em: new Date().toISOString(), situacao: "preparada", structure_id: reference.structureId }).select("id").maybeSingle();
       if (inserted.error || !inserted.data) throw new Error("Não foi possível criar uma referência do documento.");
       created += 1;
     } else {
       const existing = preview.existing.get(reference.ordem);
-      const updated = await db.from("legislative_references").update({ legislacao: reference.legislation, preparado_em: new Date().toISOString(), situacao: "preparada", lei_revogadora: null, revogado_em: null, ...(!existing?.structureId ? { structure_id: reference.structureId! } : {}) }).eq("id", existing?.id ?? "").is("legislacao", null).eq("updated_at", existing?.updatedAt ?? "").select("id").maybeSingle();
+      const updated = await db.from("legislative_references").update({ legislacao: reference.legislation, preparado_em: new Date().toISOString(), situacao: "preparada", lei_revogadora: null, revogado_em: null, ...(!existing?.structureId ? { structure_id: reference.structureId } : {}) }).eq("id", existing?.id ?? "").is("legislacao", null).eq("updated_at", existing?.updatedAt ?? "").select("id").maybeSingle();
       if (updated.error) throw new Error("Não foi possível preencher uma referência do documento.");
       if (updated.data) filled += 1; else throw new Error(`O bloco ${reference.ordem} mudou desde a prévia; gere uma nova prévia antes de preencher.`);
     }
