@@ -846,7 +846,6 @@ export default function ContinuousReadingClient({ slug, title, lawTitle = title,
     <main className={styles.shell}>
       <LegisBotGuide lawTitle={lawTitle} mode={studyMode} adminPreview={adminPreview} />
       {!adminPreview ? <div className={styles.mapSoon}>
-        <Link className={styles.listenOnly} href={`/estudar/lei/${encodeURIComponent(slug.toLowerCase())}/legiscast`}>🎧 Quero ouvir apenas o LegisCast</Link>
         <button type="button" disabled title="O mapeamento por prioridade será disponibilizado em breve.">🔥 Mapear lei</button>
         <LegiscastPdfDownload slug={slug.toLowerCase()} title={lawTitle} accessToken={highlightAccessToken} />
       </div> : null}
