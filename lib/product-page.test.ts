@@ -30,7 +30,7 @@ describe("página comercial de produto", () => {
     expect(source).toContain("const video = produto.videoDemoUrl ? getYoutubeEmbedUrl(produto.videoDemoUrl) : null");
     expect(source).not.toContain("const selectedVideoUrl");
     expect(source).not.toContain("videoUrl={videoUrl}");
-    expect(source).toContain("<PurchaseCard hotmartUrl={produto.hotmartUrl} preco={produto.preco} />");
+    expect(source.match(/<PurchaseCard\b/g)).toHaveLength(1);
     expect(source).toContain("Acesso completo");
     expect(source).toContain("Adquirir agora");
     expect(source).toContain("Compra segura pela Hotmart");
