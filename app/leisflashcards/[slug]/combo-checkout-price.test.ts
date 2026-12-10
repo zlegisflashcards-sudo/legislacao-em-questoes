@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({
   slug: "carreiras-policiais",
-  checkout: "https://pay.hotmart.com/A108568604K",
+  checkout: "https://pay.hotmart.com/T108890242I",
   preco: 199,
   ativo: true,
   productFilters: {} as Record<string, unknown>,
@@ -69,7 +69,7 @@ describe("vitrine do Combo Carreiras Policiais", () => {
   beforeEach(() => {
     Object.assign(fixture, {
       slug: "carreiras-policiais",
-      checkout: "https://pay.hotmart.com/A108568604K",
+      checkout: "https://pay.hotmart.com/T108890242I",
       preco: 199,
       ativo: true,
       productFilters: {},
@@ -81,7 +81,7 @@ describe("vitrine do Combo Carreiras Policiais", () => {
     expect(html).toMatch(/R\$ 199,00<\/p>[^>]*<p[^>]+>à vista/);
     expect(html).toContain("ou até 12× de R$ 20,58 no cartão");
     expect(html).toContain("12 parcelas mensais. Total a prazo: R$ 246,96. Acréscimo total: R$ 47,96.");
-    expect(html).toContain('href="https://pay.hotmart.com/A108568604K"');
+    expect(html).toContain('href="https://pay.hotmart.com/T108890242I"');
     expect(html).not.toContain("Pagamento único");
   });
 

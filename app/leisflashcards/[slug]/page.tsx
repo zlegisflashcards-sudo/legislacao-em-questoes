@@ -617,7 +617,7 @@ function FreeProductCard({ studyHref, fullCf }: { studyHref: string; fullCf: boo
 
 const carreirasPoliciaisOffer = {
   slug: "carreiras-policiais",
-  checkoutUrl: "https://pay.hotmart.com/A108568604K",
+  checkoutUrl: "https://pay.hotmart.com/T108890242I",
   cashCents: 19_900,
   monthlyCents: 2_058,
   months: 12,
