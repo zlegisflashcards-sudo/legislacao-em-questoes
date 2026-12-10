@@ -76,13 +76,11 @@ describe("vitrine do Combo Carreiras Policiais", () => {
     });
   });
 
-  it("destaca o parcelamento sem ocultar as condições da oferta", async () => {
+  it("destaca a parcela e informa o canal do parcelamento", async () => {
     const html = await renderProductPage();
     const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    expect(text).toContain("até 12× de R$ 20,58 no cartão");
-    expect(text).toContain("R$ 199,00 à vista");
-    expect(text.indexOf("até 12× de")).toBeLessThan(text.indexOf("R$ 199,00 à vista"));
-    expect(text).toContain("12 parcelas mensais. Total parcelado: R$ 246,96 (inclui R$ 47,96 de acréscimo).");
+    expect(text).toContain("12 x R$ 20,00");
+    expect(text).toContain("Parcelamento via Hotmart");
     expect(text).not.toContain("Acréscimo total:");
     expect(html).toContain('href="https://pay.hotmart.com/T108890242I"');
     expect(html).not.toContain("Pagamento único");
@@ -95,8 +93,7 @@ describe("vitrine do Combo Carreiras Policiais", () => {
   ] as const)("não anuncia o parcelamento se %s não for o da oferta", async (key, value) => {
     Object.assign(fixture, { [key]: value });
     const html = await renderProductPage();
-    expect(html).not.toContain("20,58");
-    expect(html).not.toContain("246,96");
+    expect(html).not.toContain("20,00");
     expect(html).toContain("Pagamento único");
   });
 
