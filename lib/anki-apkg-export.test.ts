@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { parseLegisApkg } from "./anki-apkg-import";
-import { buildLawApkg, summarizeLawApkgQuestions } from "./anki-apkg-export";
+import { buildLawApkg, selectApkgStructureQuestions, summarizeLawApkgQuestions } from "./anki-apkg-export";
 
 describe("exportação APKG", () => {
+  it("seleciona estruturas e descendentes sem repetir questões ou incluir outros ramos", async () => {
+    const nodes = [{ id: 1, parent_id: null, nome: "Título" }, { id: 2, parent_id: 1, nome: "Capítulo" }, { id: 3, parent_id: null, nome: "Outro" }];
+    const questions = [{ id: "q1", structure_id: 1, pergunta: "Pai", resposta: "Certo" }, { id: "q2", structure_id: 2, pergunta: "Filho", resposta: "Errado" }, { id: "q3", structure_id: 3, pergunta: "Outro", resposta: "Certo" }, { id: "q4", structure_id: null, pergunta: "Sem estrutura", resposta: "Certo" }];
+    const selected = selectApkgStructureQuestions(questions, nodes, [1, 2]);
+    expect(selected.map((q) => q.id)).toEqual(["q1", "q2"]);
+    expect(selectApkgStructureQuestions(questions, nodes, [])).toHaveLength(4);
+    expect(() => selectApkgStructureQuestions(questions, nodes, [99])).toThrow();
+    const result = await buildLawApkg({ slug: "teste", titulo: "Lei de teste" }, selected, nodes);
+    const parsed = await parseLegisApkg(result.bytes);
+    expect(parsed.notes).toBe(2);
+    expect(result.decks).toEqual(["Lei de teste::Título", "Lei de teste::Título::Capítulo"]);
+  });
   it("avisa quando o Total de artigos da lei estiver vazio ou inválido, sem excluir a questão da exportação", () => {
     const questions = [
       { id: "questao-1", structure_id: null, pergunta: "A", resposta: "Certo", total_artigos: 10 },

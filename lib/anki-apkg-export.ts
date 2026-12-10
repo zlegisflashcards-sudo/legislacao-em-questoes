@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Deck, Note, Notetype, Package } from "ankipack";
 import { ankiApkgFileName, stableAnkiGuid, stableAnkiId } from "./anki-apkg-identity";
 import { ankiLastLegislativeUpdate } from "./law-anki-legislative-update";
+import { descendantsForScope } from "./law-question-scope-resolution";
 
 // Os templates fazem parte do projeto para também existirem no runtime serverless.
 const templateDirectory = join(process.cwd(), "public", "anki-templates");
@@ -105,12 +106,21 @@ export async function buildLawApkg(law: ExportLaw, questions: ExportQuestion[], 
   return { bytes, filename: options?.fileName ?? ankiApkgFileName(law.titulo), notes: questions.length, decks: [...decks.keys()] };
 }
 
-export async function exportLawApkg(slug: string) {
+export class ApkgStructureError extends Error {}
+export function selectApkgStructureQuestions<T extends { structure_id: number | null }>(questions: T[], structure: ExportStructure[], selectedIds: number[]) {
+  if (!selectedIds.length) return questions;
+  if (selectedIds.some((id) => !Number.isSafeInteger(id) || id <= 0 || !structure.some((node) => node.id === id))) throw new ApkgStructureError("Estrutura selecionada inválida para esta lei.");
+  const included = new Set(descendantsForScope(structure, selectedIds));
+  return questions.filter((question) => question.structure_id !== null && included.has(question.structure_id));
+}
+
+export async function exportLawApkg(slug: string, selectedIds: number[] = []) {
   const { listAdminQuestions } = await import("./admin-questoes-server");
   const { law, questions, structure, questionCount } = await listAdminQuestions(slug);
-  if (!questions.length) throw new Error("Esta lei ainda não possui questões disponíveis para exportação.");
-  const exported = await buildLawApkg(law, questions, structure);
-  return { ...exported, found: questionCount, exported: exported.notes };
+  const selected = selectApkgStructureQuestions(questions, structure, selectedIds);
+  if (!selected.length) throw new Error("A seleção não possui questões disponíveis para exportação.");
+  const exported = await buildLawApkg(law, selected, structure);
+  return { ...exported, found: selectedIds.length ? selected.length : questionCount, exported: exported.notes };
 }
 
 export function summarizeLawApkgQuestions(questions: ExportQuestion[], questionCount: number, totalArtigosDaLei?: unknown) {
@@ -118,10 +128,11 @@ export function summarizeLawApkgQuestions(questions: ExportQuestion[], questionC
   return { found: questionCount, exported: questions.length, complete: questionCount > 0 && questionCount === questions.length, missingTotalArtigos };
 }
 
-export async function summarizeLawApkgExport(slug: string) {
+export async function summarizeLawApkgExport(slug: string, selectedIds: number[] = []) {
   const { listAdminQuestions } = await import("./admin-questoes-server");
-  const { law, questions, questionCount } = await listAdminQuestions(slug);
-  return summarizeLawApkgQuestions(questions, questionCount, law.total_artigos);
+  const { law, questions, structure, questionCount } = await listAdminQuestions(slug);
+  const selected = selectApkgStructureQuestions(questions, structure, selectedIds);
+  return { ...summarizeLawApkgQuestions(selected, selectedIds.length ? selected.length : questionCount, law.total_artigos), structure };
 }
 
 export async function exportLawContentApkg(slug: string) {
