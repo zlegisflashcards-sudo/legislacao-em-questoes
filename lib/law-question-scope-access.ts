@@ -61,7 +61,7 @@ export async function listLawStudyContexts(studentId: string, lawId: number): Pr
   if (productLinksResult.error) throw new Error(`Não foi possível verificar os contextos de estudo: ${productLinksResult.error.message}`);
   const productLinks = (productLinksResult.data ?? []) as ProductLaw[];
   const access = availableLawStudyAccess(releases, productLinks);
-  const fullAccess = isFreeLaw || releases.length > 0;
+  const fullAccess = isFreeLaw || access.full;
   const requestedScopeIds = access.recorteIds;
   const scopesResult = await db.from("recortes_leis").select("id,nome,acesso_gratuito,status_publicacao,artigos_filtro").eq("lei_id", lawId).eq("ativo", true).in("status_publicacao", ["ativa", "em_breve"]);
   if (scopesResult.error) throw new Error(`Não foi possível carregar os recortes liberados: ${scopesResult.error.message}`);
@@ -129,7 +129,8 @@ export async function listLawStudyContextsByLaw(studentId: string, lawIds: numbe
   for (const lawId of uniqueLawIds) {
     const releasesForLaw = releases.filter((release) => release.lei_id === lawId);
     const productLinks = linksByLaw.get(lawId) ?? [];
-    const access = { full: freeLawIds.has(lawId) || releasesForLaw.length > 0, recorteIds: availableLawStudyAccess(releasesForLaw, productLinks).recorteIds };
+    const productAccess = availableLawStudyAccess(releasesForLaw, productLinks);
+    const access = { full: freeLawIds.has(lawId) || productAccess.full, recorteIds: productAccess.recorteIds };
     const questions = questionsByLaw.get(lawId) ?? [];
     const structure = structureByLaw.get(lawId) ?? [];
     const contexts: LawStudyContext[] = access.full ? [{ recorteId: null, nome: "Lei completa", questionCount: questions.length, structureIds: null, questionIds: questions.map((question) => question.id), availability: "ready" }] : [];

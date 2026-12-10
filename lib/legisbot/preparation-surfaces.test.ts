@@ -24,8 +24,8 @@ describe("superfícies de preparação da Lei Interativa", () => {
     const authorized = read("app/legisbot/[slug]/continuous-reading-authorized-client.tsx");
     const legacy = read("app/legisbot/[slug]/[ordem]/page.tsx");
     expect(authorized).toContain("Acesso indisponível");
-    expect(legacy).toContain("!continuousModel.structureReadiness.ready");
-    expect(legacy).toContain("Falha ao verificar a preparação da leitura contínua");
+    expect(legacy).toContain("AnkiDeepeningClient");
+    expect(legacy).not.toContain("continuousModel.structureReadiness.ready");
   });
 
   it("não apresenta a prévia como pronta quando o diagnóstico estrutural ainda bloqueia a leitura", () => {

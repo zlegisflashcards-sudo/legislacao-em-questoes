@@ -79,32 +79,28 @@
   overflow: hidden;
   border: 1px solid #67e8f950;
   border-radius: 16px;
-  background: #03142d;
+  background: transparent;
   box-shadow: 0 12px 28px #0206174d;
-}
-
-.legiscastHosts::after {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, #071f42aa 0%, transparent 45%, #03142d33 100%);
-  content: "";
-  pointer-events: none;
 }
 
 .legiscastHosts img {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center 63%;
+  object-fit: contain;
 }
 
 .mapSoon {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
   margin: -10px 0 14px;
 }
+
+.listenOnly { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; border: 1px solid #93c5fd; border-radius: 9px; background: #fff; padding: 5px 10px; color: #075bc1; font-size: .75rem; font-weight: 800; text-decoration: none; }
+.listenOnly:hover { background: #eff6ff; }
+.listenOnly:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 
 .mapSoon button {
   min-height: 34px;
@@ -620,11 +616,40 @@
 .advance button > strong { min-width: 0; overflow: hidden; color: #335071; font-size: .78rem; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 
 .blockInteractive {
+  position: relative;
   cursor: pointer;
+  transition: background-color .2s ease;
+}
+
+@media (hover: hover) {
+  .blockInteractive:hover::after {
+    content: "Clique para ver questões e aprofundamento";
+    position: absolute;
+    z-index: 2;
+    top: 8px;
+    right: 12px;
+    max-width: calc(100% - 24px);
+    border-radius: 8px;
+    background: #062a5f;
+    padding: 7px 10px;
+    color: #fff;
+    font-size: .72rem;
+    font-weight: 700;
+    line-height: 1.3;
+    box-shadow: 0 4px 12px #0f172a33;
+    pointer-events: none;
+    animation: articleTooltip 4s ease forwards;
+  }
+}
+
+@keyframes articleTooltip {
+  0% { opacity: 0; transform: translateY(-4px); }
+  10%, 80% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; }
 }
 
 .blockInteractive:hover {
-  background: #f8fbff;
+  background: #edf5ff;
 }
 
 .blockInteractive:focus-visible {
@@ -650,6 +675,11 @@
   border-left-color: #2563eb;
   background: #fafdff;
   box-shadow: inset 4px 0 #3b82f6;
+}
+
+.block.blockInteractive:hover {
+  background: #e4f0ff;
+  box-shadow: inset 4px 0 #2563eb;
 }
 
 .hierarchy {

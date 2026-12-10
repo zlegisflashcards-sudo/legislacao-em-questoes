@@ -47,6 +47,9 @@ type LegisBotPageClientProps = {
   initialTab?: LegisBotStudyTab;
   adminShortcut?: ReactNode;
   embedded?: boolean;
+  /** Mantém o texto validado pelo servidor no aprofundamento de uma questão. */
+  preserveAuthorizedLegislation?: boolean;
+  deepeningQuestionId?: string | null;
   /** Exibe o contexto público sem iniciar ou sugerir geração de comentário. */
   publicComment?: string | null;
   /** Incidência editorial, mostrada no cabeçalho quando o artigo é aberto pelo LegisCast. */
@@ -125,6 +128,8 @@ export default function LegisBotPageClient({
   initialTab = "legisbot",
   adminShortcut,
   embedded = false,
+  preserveAuthorizedLegislation = false,
+  deepeningQuestionId = null,
   publicComment,
   mappingIncidence,
   articleRecent = false,
@@ -266,7 +271,7 @@ export default function LegisBotPageClient({
         const result = (await response.json()) as LegisBotApiResponse;
         if (!active) return;
 
-        if (result.titulo && result.assunto && result.legislacao) {
+        if (!preserveAuthorizedLegislation && result.titulo && result.assunto && result.legislacao) {
           setDadosLegislacao({
             titulo: result.titulo,
             assunto: result.assunto,
@@ -313,7 +318,7 @@ export default function LegisBotPageClient({
       active = false;
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [apiUrl, identifiersValid, isPublicArticle, readRevision]);
+  }, [apiUrl, identifiersValid, isPublicArticle, preserveAuthorizedLegislation, readRevision]);
 
   async function gerarComentario() {
     if (!identifiersValid || answerState === "generating") return;
@@ -327,7 +332,10 @@ export default function LegisBotPageClient({
     setAuthenticated(true);
     setAnswerState("generating");
     try {
-      const response = await fetch(`${apiUrl}/generate`, {
+      const generationParams = new URLSearchParams();
+      if (deepeningQuestionId) generationParams.set("question_id", deepeningQuestionId);
+      if (questionsRecorteId) generationParams.set("recorte_id", questionsRecorteId);
+      const response = await fetch(`${apiUrl}/generate${generationParams.size ? `?${generationParams}` : ""}`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -365,7 +373,7 @@ export default function LegisBotPageClient({
         setAnswerState("error");
         return;
       }
-      if (result.titulo && result.assunto && result.legislacao) {
+      if (!preserveAuthorizedLegislation && result.titulo && result.assunto && result.legislacao) {
         setDadosLegislacao({ titulo: result.titulo, assunto: result.assunto, legislacao: result.legislacao });
       }
       setSource(result.source);

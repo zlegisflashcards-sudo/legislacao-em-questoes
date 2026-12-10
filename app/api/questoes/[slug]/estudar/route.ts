@@ -4,6 +4,7 @@ import { continuousQuestionIdsForReference } from "@/lib/legisbot/continuous-rea
 import { getContinuousReadingModel } from "@/lib/legisbot/continuous-reading-server";
 import { mainLawBySlug, mainStructure } from "@/lib/questions-main-server";
 import { resolveQuestionsForLawScope } from "@/lib/law-question-scopes";
+import { authorizeIntegralInteractiveReading } from "@/lib/legisbot/interactive-reading-access";
 
 type RouteContext = {
   params: Promise<{
@@ -63,6 +64,9 @@ export async function GET(
       return Response.json({ success: false, message: "Recorte de lei inválido." }, { status: 400, headers: { "Cache-Control": "private, no-store, max-age=0" } });
     }
     const authorization = await authorizeLawQuestionScope(request, slug, recorteId);
+    // Uma referência não amplia o direito às questões da lei inteira.
+    // Sem recorte explícito só aceitamos quem tem acesso integral verificado.
+    if (!recorteId) await authorizeIntegralInteractiveReading(request, slug);
     let ids: number[] | undefined;
     if (Number.isSafeInteger(structureId) && structureId > 0) {
       ids = await descendantStructureIds(law.id, structureId);
@@ -76,6 +80,10 @@ export async function GET(
     // Filtros livres continuam sendo aplicados sem criar uma segunda fonte.
     const [scopeQuestions, structure] = await Promise.all([resolveQuestionsForLawScope(law.id, recorteId), mainStructure(law.id)]);
     let questions = ids?.length ? scopeQuestions.filter((question) => question.structure_id !== null && ids!.includes(question.structure_id)) : scopeQuestions;
+    if (recorteId) {
+      const allowed = new Set("questionIds" in authorization ? authorization.questionIds ?? [] : []);
+      questions = questions.filter((question) => allowed.has(question.id));
+    }
     if (referenceId) {
       // O bloco pode conter o artigo inteiro. A mesma resolução editorial da
       // Lei Interativa determina quais questões-filhas pertencem a ele, sem

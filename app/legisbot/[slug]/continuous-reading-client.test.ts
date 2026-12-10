@@ -17,8 +17,8 @@ describe("leitura contínua pública", () => {
     expect(client).toContain("Organizei os dispositivos por prioridade estatística");
     expect(client).toContain("Os apresentadores do LegisCast vão acompanhar você nessa jornada");
     expect(client).toContain("LegisCast + Lei Interativa");
-    expect(client).toContain('src="/images/legiscast-hosts.png"');
-    expect(client).toContain("Mérvia e Tício, apresentadores do LegisCast");
+    expect(client).toContain('src="/images/lei-interativa-logo.png"');
+    expect(client).toContain('alt="Lei Interativa"');
     expect(client).toContain("Mapa de prioridade");
     expect(client).toContain("🔥 Mapear lei");
     expect(client).toContain("Baixar PDF esquematizado");

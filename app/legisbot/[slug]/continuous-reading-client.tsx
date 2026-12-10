@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import Link from "next/link";
 import { LegisBotOverlay } from "@/components/legisbot-overlay";
 import { LegiscastAudioTransport, type LegiscastAudioTrack } from "@/components/legiscast-audio-player";
 import { continuousBlockAnchor, referenceIdFromHash } from "@/lib/legisbot/continuous-reading-core";
@@ -47,10 +48,10 @@ function LegisBotGuide({ lawTitle, mode, adminPreview }: { lawTitle: string; mod
   const mapMode = mode === "mapa";
   return <header className={`${styles.hero} ${styles.botHero}`}>
     <figure className={styles.legiscastHosts}>
-      <img src="/images/legiscast-hosts.png" alt="Mérvia e Tício, apresentadores do LegisCast" />
+      <img src="/images/lei-interativa-logo.png" alt="Lei Interativa" />
     </figure>
     <div className={styles.botSpeech}>
-      <p className={styles.eyebrow}>LegisCast + Lei Interativa</p>
+      <p className={styles.eyebrow}>Lei Interativa · Em construção</p>
       <h1>{lawTitle}</h1>
       <p>{mapMode ? "Organizei os dispositivos por prioridade estatística. Comece pelos pontos mais quentes e toque em um artigo para aprofundar." : "Os apresentadores do LegisCast vão acompanhar você nessa jornada, tornando o estudo da lei mais leve, dinâmico e eficiente."}</p>
     </div>
@@ -845,6 +846,7 @@ export default function ContinuousReadingClient({ slug, title, lawTitle = title,
     <main className={styles.shell}>
       <LegisBotGuide lawTitle={lawTitle} mode={studyMode} adminPreview={adminPreview} />
       {!adminPreview ? <div className={styles.mapSoon}>
+        <Link className={styles.listenOnly} href={`/estudar/lei/${encodeURIComponent(slug.toLowerCase())}/legiscast`}>🎧 Quero ouvir apenas o LegisCast</Link>
         <button type="button" disabled title="O mapeamento por prioridade será disponibilizado em breve.">🔥 Mapear lei</button>
         <LegiscastPdfDownload slug={slug.toLowerCase()} title={lawTitle} accessToken={highlightAccessToken} />
       </div> : null}

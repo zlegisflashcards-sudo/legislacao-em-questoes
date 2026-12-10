@@ -37,6 +37,9 @@ export async function GET(_request: Request, context: RouteContext) {
       .eq("ordem", params.ordem.trim()),
   ]);
   const payload = await response.json() as Record<string, unknown>;
+  // Comentários concluídos são uma superfície pública existente. O HTML da
+  // base preparada contém material editorial e só sai pela rota autorizada.
+  delete payload.legislacao;
   const incidencia = typeof mapping.data?.incidencia === "string" && MAPPING_INCIDENCES.has(mapping.data.incidencia as MappingIncidence)
     ? mapping.data.incidencia as MappingIncidence
     : incidenceFromQuestionCount(questions.error ? 0 : questions.count ?? 0);

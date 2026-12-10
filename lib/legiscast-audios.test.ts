@@ -115,7 +115,7 @@ describe("LegisCast em áudio", () => {
     expect(lawLegiscastClient).toContain("hidden={lawTitle === null}");
     expect(lawLegiscastClient).toContain("Tentar novamente");
     expect(lawLegiscastClient).toContain("onSessionRequired={redirectToLogin}");
-    expect(lawLegiscastClient).not.toContain("fetch(");
+    expect(lawLegiscastClient).toContain("/pdf-material");
     expect(lawLegiscastClient).not.toContain("LegiscastPdfViewer");
     expect(lawLegiscastClient).not.toContain("LegiscastPdfActions");
     expect(lawLegiscastClient).not.toContain("<LegiscastCommentedArticles");
@@ -298,8 +298,9 @@ describe("LegisCast em áudio", () => {
     for (const label of ["Reproduzir", "Voltar 15 segundos", "Avançar 15 segundos", "Velocidade"]) expect(standalone).toContain(label);
   });
 
-  it("mantém PDF na Lei Interativa, sem ações de PDF no LegisCast separado", () => {
-    expect(lawLegiscastClient).not.toMatch(/LegiscastPdf|pdfReady|Material em PDF/);
+  it("oferece download da legislação esquematizada no LegisCast e na Lei Interativa", () => {
+    expect(lawLegiscastClient).toContain("Baixar legislação esquematizada");
+    expect(lawLegiscastClient).toContain("/pdf-material");
     expect(interactiveLawClient).toContain("<LegiscastPdfDownload");
     expect(interactiveLawClient).toContain("Baixar PDF esquematizado");
     expect(pdfViewer).toContain("export function LegiscastPdfActions");

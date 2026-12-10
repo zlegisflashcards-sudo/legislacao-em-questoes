@@ -189,6 +189,34 @@ export async function getContinuousReadingModel(rawSlug: string): Promise<Contin
   return loadContinuousReadingModel(rawSlug, false);
 }
 
+/** Uso interno: o chamador deve autorizar e filtrar os dados antes de retorná-los. */
+export async function getDeepeningSnapshot(rawSlug: string) {
+  const slug = rawSlug.trim().toLowerCase();
+  if (!/^[a-z0-9_-]{1,50}$/.test(slug)) return null;
+  const db = getSupabaseServerClient();
+  const lawResult = await db.from("leis").select("id,slug,titulo,nome_curto,codigo").eq("slug", slug).eq("ativo", true).eq("status_publicacao", "ativa").maybeSingle();
+  if (lawResult.error) throw new Error("Não foi possível consultar a legislação.");
+  if (!lawResult.data) return null;
+  const law = lawResult.data as LawRow;
+  const [questions, referenceResult, structure, releases] = await Promise.all([
+    allQuestions(law.id), allReferenceSummaries(law.id),
+    db.from("law_structure").select("id,parent_id,tipo,nome,ordem,audio_not_applicable").eq("lei_id", law.id).eq("ativo", true).order("ordem").order("id"),
+    readStructureReleases(law.id),
+  ]);
+  if (structure.error) throw new Error("Não foi possível consultar a hierarquia da legislação.");
+  if (!releases.available) throw new Error("Não foi possível verificar os bloqueios editoriais.");
+  const questionInput = questions.map((question) => ({ id: question.id, slug: question.slug, ordem: question.ordem, structureId: question.structure_id }));
+  const targets = await listManualQuestionReferenceTargets(questionInput.map((question) => question.id));
+  const referenceInput = referenceResult.rows.map((reference) => ({ id: reference.id, slug: reference.slug, ordem: reference.ordem, identificacao: reference.identificacao, sourceQuestionId: reference.source_question_id, prepared: Boolean(reference.preparado_em) }));
+  const integrity = resolveContinuousReadingIntegrity({ lawSlug: law.slug, questions: questionInput, references: referenceInput, manualTargets: targets });
+  const readingStructure = ((structure.data ?? []) as StructureRow[]).map((node) => ({ ...node, parentId: node.parent_id }));
+  const associations = resolveContinuousReadingReferenceStructureAssociations({ references: referenceResult.rows.map((reference) => ({ id: reference.id, sourceQuestionId: reference.source_question_id, structureId: reference.structure_id })), questions: questionInput, resolutions: integrity.resolutions, structures: readingStructure });
+  const associationById = new Map(associations.map((association) => [association.referenceId, association]));
+  const inactiveIds = new Set(referenceResult.rows.filter((reference) => reference.situacao === "revogada").map((reference) => reference.id));
+  const model = { law, questions: questionInput, integrity, references: referenceInput.map((reference) => ({ ...reference, inactive: inactiveIds.has(reference.id), hierarchy: continuousReadingStructurePath(associationById.get(reference.id)?.structureId ?? null, readingStructure) })), structures: readingStructure.map((node) => ({ id: node.id, parentId: node.parentId, order: node.ordem })) };
+  return { model, releases: releases.records };
+}
+
 export async function getScopedContinuousReadingModel(rawSlug: string, selectedIds: ReadonlySet<number>) {
   return loadContinuousReadingModel(rawSlug, false, selectedIds);
 }

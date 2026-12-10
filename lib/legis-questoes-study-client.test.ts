@@ -84,7 +84,7 @@ describe("player Legis Questões", () => {
     const feedback = player.slice(player.indexOf("function LawStudyTools"), player.indexOf("function isPlayerFormTarget"));
     expect(feedback).toContain('className="lf-law-tools"');
     expect(feedback).toContain('Aprofundar neste trecho da lei');
-    expect(feedback).toContain('onOpen("legisbot")');
+    expect(feedback).toContain('onOpen("legisbot", block)');
     expect(feedback).not.toContain('onOpen("community")');
     expect(feedback).not.toContain('onOpen("highlights")');
     expect(feedback.indexOf('lf-law-block')).toBeLessThan(feedback.indexOf('LawStudyTools onOpen={onOpenLegisBot}'));
@@ -97,7 +97,7 @@ describe("player Legis Questões", () => {
     expect(legisBotOverlay).toContain('<LegisBotPageClient slug={slug} ordem={activeArticle.ordem ?? ""}');
     expect(legisBotOverlay).toContain('initialTab={initialTab} embedded');
     expect(legisBotOverlay).toContain('showArticleQuestions={Boolean(activeArticle.ordem)}');
-    expect(legisBotOverlay).toContain('questionsRecorteId={recorteId}');
+    expect(legisBotOverlay).toContain('questionsRecorteId={effectiveScope}');
     expect(legisBotOverlay).toContain('document.body.style.overflow = "hidden"');
     expect(legisBotOverlay).toContain('event.key === "Escape"');
     expect(legisBotOverlay).toContain('role="dialog" aria-modal="true"');
@@ -238,7 +238,7 @@ describe("player Legis Questões", () => {
     expect(player).toContain('usePlayerKeyboard({ questionId: currentQuestion?.id ?? "", answered: answer !== null');
     expect(player).toContain('onCorrect: () => setAnswer("certo"), onWrong: () => setAnswer("errado")');
     expect(player).toContain('<AnswerButtons answer={answer} onChoose={setAnswer} />');
-    expect(player).toContain('{answer ? <AnswerFeedback question={currentQuestion} correct={correct} onOpenLegisBot={(tab) => setLegisBot({ question: currentQuestion, tab })} /> : null}');
+    expect(player).toContain('{answer ? <AnswerFeedback question={currentQuestion} correct={correct} onOpenLegisBot={(tab, block) => setLegisBot({ question: { ...currentQuestion, ...block }, tab })} /> : null}');
     expect(player).toContain('function moveTo(nextIndex: number) { setAnswer(null); setIndex(nextIndex); }');
     const freeStudy = player.slice(player.indexOf('function FreeStudy'));
     expect(freeStudy).not.toContain('/campanha');
