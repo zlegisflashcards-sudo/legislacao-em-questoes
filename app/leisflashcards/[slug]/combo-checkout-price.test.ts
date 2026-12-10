@@ -76,11 +76,14 @@ describe("vitrine do Combo Carreiras Policiais", () => {
     });
   });
 
-  it("mostra preço à vista, parcela mensal, total a prazo e acréscimo junto ao checkout", async () => {
+  it("destaca o parcelamento sem ocultar as condições da oferta", async () => {
     const html = await renderProductPage();
-    expect(html).toMatch(/R\$ 199,00<\/p>[^>]*<p[^>]+>à vista/);
-    expect(html).toContain("ou até 12× de R$ 20,58 no cartão");
-    expect(html).toContain("12 parcelas mensais. Total a prazo: R$ 246,96. Acréscimo total: R$ 47,96.");
+    const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(text).toContain("até 12× de R$ 20,58 no cartão");
+    expect(text).toContain("R$ 199,00 à vista");
+    expect(text.indexOf("até 12× de")).toBeLessThan(text.indexOf("R$ 199,00 à vista"));
+    expect(text).toContain("12 parcelas mensais. Total parcelado: R$ 246,96 (inclui R$ 47,96 de acréscimo).");
+    expect(text).not.toContain("Acréscimo total:");
     expect(html).toContain('href="https://pay.hotmart.com/T108890242I"');
     expect(html).not.toContain("Pagamento único");
   });
