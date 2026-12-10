@@ -45,7 +45,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ slu
     const uniqueReferences = new Set(resolved.map((item) => item.referenceId));
     const referenceId = uniqueReferences.size === 1 ? resolved[0].referenceId : null;
     if (!referenceId) return NextResponse.json({ available: false }, { status: 404, headers });
-    const result = await getSupabaseServerClient().from("legislative_references").select("id,ordem,identificacao,legislacao").eq("id", referenceId).eq("lei_id", model.law.id).not("preparado_em", "is", null).or("situacao.is.null,situacao.neq.arquivada").maybeSingle();
+    const result = await getSupabaseServerClient().from("legislative_references").select("id,ordem,identificacao,legislacao").eq("id", referenceId).eq("lei_id", model.law.id).not("preparado_em", "is", null).or("situacao.is.null,and(situacao.neq.arquivada,situacao.neq.revogada)").maybeSingle();
     if (result.error) throw new Error("Não foi possível consultar o bloco.");
     const legislation = sanitizeLegalHtmlCore(String(result.data?.legislacao ?? "")).trim();
     if (!result.data || !legislation) return NextResponse.json({ available: false }, { status: 404, headers });

@@ -41,6 +41,18 @@ describe("aprofundamento online autorizado", () => {
   });
   it("não retorna bloco para questão órfã", async () => { expect((await run(orphan)).status).toBe(404); });
   it("impede bloco editorialmente bloqueado", async () => { mocked.snapshot.mockResolvedValue({ model, releases: [{ structureId: 1, status: "blocked" }] }); expect((await run(q)).status).toBe(404); });
+  it("impede aprofundamento quando o artigo foi taxado", async () => {
+    mocked.snapshot.mockResolvedValue({ model: { ...model, references: references.map((item) => ({ ...item, inactive: true })) }, releases: [] });
+    const response = await run(q);
+    expect(response.status).toBe(404);
+    expect(mocked.db).not.toHaveBeenCalled();
+  });
+  it("não entrega o texto se o bloco foi taxado depois do diagnóstico", async () => {
+    const query = { select: () => query, eq: () => query, not: () => query, or: vi.fn(() => query), maybeSingle: async () => ({ data: null, error: null }) };
+    mocked.db.mockReturnValue({ from: () => query });
+    expect((await run(q)).status).toBe(404);
+    expect(query.or).toHaveBeenCalledWith("situacao.is.null,and(situacao.neq.arquivada,situacao.neq.revogada)");
+  });
   it("autoriza questão e bloco dentro do recorte", async () => { expect((await run(q, scope)).status).toBe(200); expect(mocked.scoped).toHaveBeenCalledOnce(); });
   it("retorna o bloco inteiro para questão autorizada por recorte", async () => {
     const response = await run(q, scope);

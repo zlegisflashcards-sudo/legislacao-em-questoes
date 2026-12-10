@@ -70,6 +70,7 @@ export async function setPreparedLegislativeReferenceInactive(formData: FormData
   await setLegislativeReferenceInactive({ id: value(formData, "id"), inactive: value(formData, "inactive") === "1" });
   revalidatePath("/admin/artigos");
   revalidatePath("/admin/artigos/legisbot-preview");
+  if (value(formData, "return_to_preview") === "1") redirect(`/admin/artigos/legisbot-preview?lei=${encodeURIComponent(slug)}&inativo=${value(formData, "inactive") === "1" ? "marcado" : "revertido"}`);
   redirect(`/admin/artigos?aba=artigos&lei=${encodeURIComponent(slug)}&ordem_sort=${orderDirection}&inativo=${value(formData, "inactive") === "1" ? "marcado" : "revertido"}`);
 }
 
