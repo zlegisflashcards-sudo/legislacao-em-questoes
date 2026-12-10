@@ -28,10 +28,10 @@ describe("PDF na página de estudo", () => {
   it("mostra o botão ao lado do Anki, sem depender de áudio", () => {
     const page = readFileSync("components/law-study-page-client.tsx", "utf8");
     const hero = page.slice(page.indexOf("law-study-hero"), page.indexOf('aria-label="Estudo ativo"'));
-    expect(hero).toContain("Baixar arquivo para Anki");
-    expect(hero).toContain("Baixar PDF");
-    expect(hero).toContain("downloadStudyPdf(availablePdf.id)");
-    expect(page).toContain('!publicStudy ? study.materials.find((item) => item.type === "pdf" && item.accessAvailable)');
+    expect(hero).toContain("Baixar questões para Anki");
+    expect(hero).toContain("Baixar PDF das questões");
+    expect(hero).toContain("downloadStudyPdf()");
+    expect(page).toContain('/api/questoes/${encodeURIComponent(slug)}/pdf');
   });
   it("bloqueia sem autorização antes de consultar o acervo", async () => {
     const db = testDatabase(source);
