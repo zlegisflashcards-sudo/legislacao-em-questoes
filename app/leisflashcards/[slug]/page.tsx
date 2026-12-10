@@ -632,14 +632,13 @@ function PurchaseCard({ slug, hotmartUrl, preco }: Pick<ProdutoCatalogo, "slug" 
   const totalCents = offer.monthlyCents * offer.months;
   return <section className="rounded-2xl border border-slate-700 bg-slate-900/90 p-5 shadow-[0_18px_45px_rgba(0,0,0,0.28)] sm:p-6" aria-label="Aquisição do produto">
     <p className="text-xs font-bold uppercase tracking-wide text-blue-300">Acesso completo</p>
-    {formattedPrice && showInstallments ? <div className="mt-3 space-y-2 border-b border-slate-700 pb-5">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <p className="text-3xl font-black text-white sm:text-4xl">{formattedPrice}</p>
-        <p className="text-sm font-semibold text-slate-300">à vista</p>
-      </div>
+    {formattedPrice && showInstallments ? <div className="mt-3 space-y-3 border-b border-slate-700 pb-5">
+      <p className="text-[clamp(1.35rem,5.6vw,2.25rem)] font-black leading-tight text-white">
+        até {offer.months}× de <span className="whitespace-nowrap">{formatProductPrice(offer.monthlyCents / 100)}</span> no cartão
+      </p>
       <div className="space-y-1 leading-6">
-        <p className="text-base font-bold text-white">ou até {offer.months}× de {formatProductPrice(offer.monthlyCents / 100)} no cartão</p>
-        <p className="text-sm text-slate-300">{offer.months} parcelas mensais. Total a prazo: {formatProductPrice(totalCents / 100)}. Acréscimo total: {formatProductPrice((totalCents - offer.cashCents) / 100)}.</p>
+        <p className="text-base font-semibold text-slate-100">{formattedPrice} à vista</p>
+        <p className="text-sm text-slate-300">{offer.months} parcelas mensais. Total parcelado: {formatProductPrice(totalCents / 100)} (inclui {formatProductPrice((totalCents - offer.cashCents) / 100)} de acréscimo).</p>
       </div>
     </div> : formattedPrice ? <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-slate-700 pb-5"><p className="text-3xl font-black text-white sm:text-4xl">{formattedPrice}</p><p className="text-sm font-semibold text-slate-300">Pagamento único</p></div> : null}
     <ul className="mt-5 grid gap-3 text-sm font-bold text-slate-100"><li className="flex items-center gap-3"><span className="text-emerald-400" aria-hidden="true">✓</span>Acesso vitalício</li><li className="flex items-center gap-3"><span className="text-emerald-400" aria-hidden="true">✓</span>Acesso ilimitado</li><li className="flex items-center gap-3"><span className="text-emerald-400" aria-hidden="true">✓</span>Material atualizado</li></ul>
