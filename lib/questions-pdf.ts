@@ -2,22 +2,54 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf
 import sanitizeHtml from "sanitize-html";
 
 type Node = { id: number; parent_id: number | null; nome: string; ordem: number };
-type Question = { id: string; structure_id: number | null; pergunta: string; resposta: string; justificativa: string | null };
+type Question = { id: string; structure_id: number | null; pergunta: string; resposta: string; justificativa: string | null; assunto?: string | null };
 
 export function groupPdfQuestions(nodes: Node[], questions: Question[]) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const groups = new Map<number | null, { title: string; questions: Question[] }>();
-  const roots = nodes.filter((node) => node.parent_id === null || !byId.has(node.parent_id)).sort((a, b) => a.ordem - b.ordem || a.id - b.id);
-  for (const root of roots) groups.set(root.id, { title: root.nome, questions: [] });
-  for (const question of questions) {
-    let node = question.structure_id === null ? undefined : byId.get(question.structure_id);
-    const visited = new Set<number>();
-    while (node && node.parent_id !== null && byId.has(node.parent_id) && !visited.has(node.id)) { visited.add(node.id); node = byId.get(node.parent_id); }
-    const key = node && groups.has(node.id) ? node.id : null;
-    if (!groups.has(key)) groups.set(key, { title: "Questões sem estrutura", questions: [] });
-    groups.get(key)!.questions.push(question);
+  const children = new Map<number | null, Node[]>();
+  for (const node of nodes) {
+    const parent = node.parent_id !== null && byId.has(node.parent_id) ? node.parent_id : null;
+    const siblings = children.get(parent) ?? [];
+    siblings.push(node);
+    children.set(parent, siblings);
   }
-  return [...groups.values()].filter((group) => group.questions.length > 0);
+  for (const siblings of children.values()) siblings.sort((a, b) => a.ordem - b.ordem || a.id - b.id);
+
+  const ordered: Node[] = [];
+  const seen = new Set<number>();
+  const visit = (roots: Node[]) => {
+    const stack = [...roots].reverse();
+    while (stack.length) {
+      const node = stack.pop()!;
+      if (seen.has(node.id)) continue;
+      seen.add(node.id);
+      ordered.push(node);
+      const descendants = children.get(node.id) ?? [];
+      for (let index = descendants.length - 1; index >= 0; index--) stack.push(descendants[index]);
+    }
+  };
+  visit(children.get(null) ?? []);
+  // Retém questões mesmo se o cadastro trouxer uma hierarquia inválida.
+  visit([...nodes].sort((a, b) => a.ordem - b.ordem || a.id - b.id));
+
+  const byStructure = new Map<number, Question[]>();
+  const unassigned: Question[] = [];
+  for (const question of questions) {
+    if (question.structure_id === null || !byId.has(question.structure_id)) {
+      unassigned.push(question);
+      continue;
+    }
+    // O vínculo cadastrado já indica o bloco: não promover a um pai.
+    const group = byStructure.get(question.structure_id) ?? [];
+    group.push(question);
+    byStructure.set(question.structure_id, group);
+  }
+  const groups = ordered.flatMap((node) => {
+    const group = byStructure.get(node.id);
+    return group?.length ? [{ title: node.nome, questions: group }] : [];
+  });
+  if (unassigned.length) groups.push({ title: nodes.length ? "Questões sem estrutura" : "Questões da lei", questions: unassigned });
+  return groups;
 }
 
 function plainText(value: string) {
@@ -85,6 +117,8 @@ export async function createQuestionsPdf(title: string, nodes: Node[], questions
       ensure(55);
       paragraph(`${start + index + 1}. ${plainText(question.resposta)}`, bold, 10, blue);
       paragraph(question.justificativa ? plainText(question.justificativa) : "Comentário não disponível.", regular, 10);
+      const reference = question.assunto ? plainText(question.assunto) : "";
+      if (reference) paragraph(`Referência legal: ${reference}`, regular, 9, muted);
       y -= 5;
     });
   }
