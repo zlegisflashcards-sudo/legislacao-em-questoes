@@ -25,6 +25,35 @@ export function compareQuestionStructureNames<T extends { nome: string; ordem?: 
   const order = (Number(left.ordem) || 0) - (Number(right.ordem) || 0);
   return order || collator.compare(left.nome, right.nome);
 }
+/** Lista pais e filhos na ordem cadastrada, mantendo o caminho de cada opção. */
+export function questionStructureOptions(nodes: readonly Pick<QuestionStructureNode, "id" | "parent_id" | "nome" | "ordem">[]) {
+  type Node = (typeof nodes)[number];
+  const ids = new Set(nodes.map((node) => node.id));
+  const children = new Map<number | null, Node[]>();
+  for (const node of nodes) {
+    const parent = node.parent_id !== null && ids.has(node.parent_id) ? node.parent_id : null;
+    const siblings = children.get(parent) ?? [];
+    siblings.push(node);
+    children.set(parent, siblings);
+  }
+  const compare = (left: Node, right: Node) => compareQuestionStructureNames(left, right) || left.id - right.id;
+  for (const siblings of children.values()) siblings.sort(compare);
+
+  const result: { id: number; label: string }[] = [];
+  const visited = new Set<number>();
+  const visit = (node: Node, parentLabel = "") => {
+    if (visited.has(node.id)) return;
+    visited.add(node.id);
+    const label = parentLabel ? `${parentLabel} › ${node.nome}` : node.nome;
+    result.push({ id: node.id, label });
+    for (const child of children.get(node.id) ?? []) visit(child, label);
+  };
+  for (const root of children.get(null) ?? []) visit(root);
+  // Não esconde registros legados se não forem alcançáveis por uma raiz.
+  for (const node of [...nodes].sort(compare)) visit(node);
+  return result;
+}
+
 export function normalizeQuestionStructureName(value: string) { return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR"); }
 
 /** Sugestões são apenas para revisão humana: equivalência continua sendo exata. */
