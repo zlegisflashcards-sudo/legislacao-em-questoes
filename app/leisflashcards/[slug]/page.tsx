@@ -581,7 +581,7 @@ async function PaginaProduto({ produto }: { produto: ProdutoCatalogo }) {
           {avulsa && commercialSummary ? <LegislationState summary={commercialSummary} /> : null}
           {produto.descricao ? <p className="max-w-2xl text-lg leading-8 text-slate-200">{produto.descricao}</p> : null}
           {video ? <div className="overflow-hidden rounded-lg border border-slate-700 bg-black shadow-[0_18px_45px_rgba(0,0,0,0.28)]"><iframe className="aspect-video w-full" src={video} title={`Vídeo do produto: ${produto.nome}`} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> : null}
-          {produto.freeStudyHref ? <FreeProductCard studyHref={produto.freeStudyHref} fullCf={produto.slug === "cf0800" && produto.freeScope && avulsa?.slug === "cf"} /> : <PurchaseCard hotmartUrl={produto.hotmartUrl} preco={produto.preco} />}
+          {produto.freeStudyHref ? <FreeProductCard studyHref={produto.freeStudyHref} fullCf={produto.slug === "cf0800" && produto.freeScope && avulsa?.slug === "cf"} /> : <PurchaseCard slug={produto.slug} hotmartUrl={produto.hotmartUrl} preco={produto.preco} />}
         </div>
       </section>
       {avulsa && commercialSummary && !produto.freeScope ? <LawModules summary={commercialSummary} /> : null}
@@ -615,11 +615,33 @@ function FreeProductCard({ studyHref, fullCf }: { studyHref: string; fullCf: boo
   </section>;
 }
 
-function PurchaseCard({ hotmartUrl, preco }: Pick<ProdutoCatalogo, "hotmartUrl" | "preco">) {
+const carreirasPoliciaisOffer = {
+  slug: "carreiras-policiais",
+  checkoutUrl: "https://pay.hotmart.com/A108568604K",
+  cashCents: 19_900,
+  monthlyCents: 2_058,
+  months: 12,
+} as const;
+
+function PurchaseCard({ slug, hotmartUrl, preco }: Pick<ProdutoCatalogo, "slug" | "hotmartUrl" | "preco">) {
   const formattedPrice = formatProductPrice(preco);
+  const offer = carreirasPoliciaisOffer;
+  // Não exibir parcela antiga se o preço ou o link comercial tiver mudado.
+  const showInstallments =
+    slug === offer.slug && preco === offer.cashCents / 100 && hotmartUrl === offer.checkoutUrl;
+  const totalCents = offer.monthlyCents * offer.months;
   return <section className="rounded-2xl border border-slate-700 bg-slate-900/90 p-5 shadow-[0_18px_45px_rgba(0,0,0,0.28)] sm:p-6" aria-label="Aquisição do produto">
     <p className="text-xs font-bold uppercase tracking-wide text-blue-300">Acesso completo</p>
-    {formattedPrice ? <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-slate-700 pb-5"><p className="text-3xl font-black text-white sm:text-4xl">{formattedPrice}</p><p className="text-sm font-semibold text-slate-300">Pagamento único</p></div> : null}
+    {formattedPrice && showInstallments ? <div className="mt-3 space-y-2 border-b border-slate-700 pb-5">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <p className="text-3xl font-black text-white sm:text-4xl">{formattedPrice}</p>
+        <p className="text-sm font-semibold text-slate-300">à vista</p>
+      </div>
+      <div className="space-y-1 leading-6">
+        <p className="text-base font-bold text-white">ou até {offer.months}× de {formatProductPrice(offer.monthlyCents / 100)} no cartão</p>
+        <p className="text-sm text-slate-300">{offer.months} parcelas mensais. Total a prazo: {formatProductPrice(totalCents / 100)}. Acréscimo total: {formatProductPrice((totalCents - offer.cashCents) / 100)}.</p>
+      </div>
+    </div> : formattedPrice ? <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-slate-700 pb-5"><p className="text-3xl font-black text-white sm:text-4xl">{formattedPrice}</p><p className="text-sm font-semibold text-slate-300">Pagamento único</p></div> : null}
     <ul className="mt-5 grid gap-3 text-sm font-bold text-slate-100"><li className="flex items-center gap-3"><span className="text-emerald-400" aria-hidden="true">✓</span>Acesso vitalício</li><li className="flex items-center gap-3"><span className="text-emerald-400" aria-hidden="true">✓</span>Acesso ilimitado</li><li className="flex items-center gap-3"><span className="text-emerald-400" aria-hidden="true">✓</span>Material atualizado</li></ul>
     <div className="mt-5 rounded-xl bg-blue-950/70 p-4 text-sm text-blue-50"><p className="font-black">📩 Liberação do acesso</p><p className="mt-2 leading-6">Após a confirmação da compra, você receberá no e-mail cadastrado um link para liberar seu acesso à plataforma.</p></div>
     {hotmartUrl ? <><a href={hotmartUrl} className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-gradient-to-r from-blue-600 to-[#3567e8] px-6 py-3 text-center text-base font-black text-white shadow-[0_14px_30px_rgba(37,99,235,0.32)] transition hover:from-blue-500 hover:to-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300">Adquirir agora <span className="ml-2" aria-hidden="true">→</span></a><p className="mt-4 text-center text-xs font-semibold text-slate-300">🛡️ Compra segura pela Hotmart</p></> : <p className="mt-4 text-sm font-semibold text-slate-300">Link de aquisição indisponível no momento.</p>}
