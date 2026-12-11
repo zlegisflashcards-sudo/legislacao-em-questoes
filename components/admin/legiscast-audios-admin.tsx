@@ -261,7 +261,9 @@ function legiscastCoverageForLaw(structures: Structure[], audios: Audio[], cover
   lawStructures.forEach((structure) => {
     const coverage = resolvedTracksCoveringStructure(lawTracks, coverages, lawStructures, structure.id);
     const status = audioStatusForTracks(coverage.tracks, latestBlockChange(changes, law.id, [structure.id]));
-    if (status === "current") withAudio += 1;
+    const coveredByChildren = status === "none" &&
+      coveredByChildStructures(structure.id, lawStructures, lawTracks, coverages, changes, law.id);
+    if (status === "current" || coveredByChildren) withAudio += 1;
     else if (status === "outdated") outdated += 1;
     else if (structure.audio_not_applicable) notApplicable += 1;
   });
