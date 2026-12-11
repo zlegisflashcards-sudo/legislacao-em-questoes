@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
+import { LegiscastAudiosAdmin } from "./legiscast-audios-admin";
+
+const law = { id: 1, slug: "lei-teste", titulo: "Lei de teste" };
+const structure = (id: number, parent_id: number | null, tipo: string) => ({
+  id, parent_id, tipo, lei_id: law.id, ordem: id, nome: `${tipo} ${id}`, audio_not_applicable: false,
+});
+const structures = [
+  structure(1, null, "parte"), structure(2, 1, "capitulo"),
+  structure(3, 1, "capitulo"), structure(4, 3, "secao"),
+];
+const track = (structure_id: number) => ({
+  id: `audio-${structure_id}`, structure_id, lei_id: law.id, ordem: structure_id, ativo: true,
+  titulo: `Capítulo ${structure_id}`, publicado_em: "2026-12-11",
+});
+const audios = [track(2), track(3)];
+
+async function expectCoverage(data: { audios: unknown[]; blockChanges?: unknown[] }, percent: number, missing: number, outdated: number) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    laws: [law], structures, coverages: [], jobs: [], coverageAvailable: true, blockFreshnessAvailable: true, ...data,
+  })));
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<LegiscastAudiosAdmin lawContext={law} />));
+    const coverage = container.querySelector('[aria-label="Cobertura do LegisCast"]');
+    expect(coverage?.textContent).toContain(`Cobertura do LegisCast · ${percent}%`);
+    expect(coverage?.querySelector('[aria-label*="desatualizados"]')?.getAttribute("aria-label"))
+      .toBe(`${(percent / 100) * structures.length} cobertos, ${missing} sem áudio e ${outdated} desatualizados`);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+}
+
+describe("cobertura do LegisCast no painel da lei", () => {
+  it("conta a Parte quando todos os capítulos estão cobertos, sem uma faixa adicional", async () =>
+    expectCoverage({ audios }, 100, 0, 0));
+  it("não conta a Parte quando falta um capítulo", async () =>
+    expectCoverage({ audios: [audios[1]] }, 50, 2, 0));
+  it("não conta a Parte quando um capítulo está desatualizado", async () =>
+    expectCoverage({ audios, blockChanges: [{ lei_id: law.id, structure_id: 2, legislacao_atualizada_em: "2026-12-12" }] }, 50, 1, 1));
+});
