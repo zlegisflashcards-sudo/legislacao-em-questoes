@@ -89,7 +89,26 @@ export async function listAdminLegiscastAudios(lawSlug?: string | null) {
   if (normalizedSlug) lawsRequest = lawsRequest.eq("slug", normalizedSlug);
   const laws = await lawsRequest;
   if (laws.error) throw new AdminLegiscastAudioError(503, "Não foi possível carregar os áudios do LegisCast.");
-  if (normalizedSlug && !laws.data?.length) throw new AdminLegiscastAudioError(404, "Lei ativa não encontrada.");
+  if (normalizedSlug && !laws.data?.length) {
+    // Older Publicador versions use this administrative GET to identify the
+    // law and compare its hierarchy. Keep the fallback read-only and scoped to
+    // one explicitly selected draft; do not return audio or processing data.
+    const drafts = await db.from("leis").select("id,slug,titulo")
+      .eq("slug", normalizedSlug).eq("ativo", false).eq("status_publicacao", "em_breve").limit(1);
+    if (drafts.error) throw new AdminLegiscastAudioError(503, "Não foi possível consultar a lei.");
+    const draft = drafts.data?.[0];
+    if (!draft) throw new AdminLegiscastAudioError(404, "Lei ativa não encontrada.");
+    const draftStructure = await db.from("law_structure").select("id,lei_id,parent_id,tipo,nome,ordem")
+      .eq("lei_id", Number(draft.id)).eq("ativo", true).order("ordem").order("id");
+    if (draftStructure.error) throw new AdminLegiscastAudioError(503, "Não foi possível carregar a estrutura da lei.");
+    return {
+      laws: [{ ...draft, ativo: false, status_publicacao: "em_breve" as const }],
+      structures: draftStructure.data ?? [],
+      audios: [], jobs: [], coverages: [], blockChanges: [], duplicateConflicts: [],
+      coverageAvailable: false, blockFreshnessAvailable: false,
+      originalMaxBytes: LEGISCAST_ORIGINAL_MAX_BYTES, finalMaxBytes: 50 * 1024 * 1024,
+    };
+  }
   const lawId = normalizedSlug ? Number(laws.data?.[0]?.id) : null;
   const audioRequest = (withFreshness: boolean) => {
     let request = withFreshness
