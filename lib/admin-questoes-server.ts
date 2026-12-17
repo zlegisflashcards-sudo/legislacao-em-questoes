@@ -178,11 +178,6 @@ export async function listQuestionContent(lawSlug: string) {
   return { law: current, questions, structure: nodes, questionCount };
 }
 export async function listAdminQuestions(lawSlug: string) { await requireAdmin(); return listQuestionContent(lawSlug); }
-export async function getAdminLawAnkiWarningSummary(lawSlug: string) {
-  await requireAdmin();
-  const current = await law(lawSlug);
-  return { missingTotalArtigos: !Number.isSafeInteger(current.total_artigos) || Number(current.total_artigos) < 1 };
-}
 export async function searchAdminQuestions(input: { lawSlug: string; query?: unknown; filter?: unknown; sort?: unknown; page?: unknown; limit?: unknown; structureId?: unknown; article?: unknown; scopeId?: unknown }) {
   await requireAdmin(); const current = await law(input.lawSlug); const questionId = adminQuestionSearchId(input.query); const terms = adminQuestionSearchTerms(input.query); const filter = parseAdminQuestionSearchFilter(input.filter); const sort = parseAdminQuestionSearchSort(input.sort); const page = Math.max(1, Number.isSafeInteger(Number(input.page)) ? Number(input.page) : 1); const requestedLimit = Number(input.limit); const limit = Number.isSafeInteger(requestedLimit) ? Math.min(ADMIN_QUESTION_SEARCH_MAX_LIMIT, Math.max(1, requestedLimit)) : ADMIN_QUESTION_SEARCH_LIMIT; const offset = (page - 1) * limit; const nodes = await structure(current.id); const structureId = input.structureId ? id(input.structureId) : null; const selectedStructureIds = structureId ? descendantStructureIds(nodes, structureId) : null; const selectedScope = await adminQuestionScope(current, input.scopeId, nodes); const recorteStructureIds = selectedScope?.structureIds ?? null; const structureIds = recorteStructureIds === null ? selectedStructureIds : selectedStructureIds === null ? recorteStructureIds : selectedStructureIds.filter((nodeId) => recorteStructureIds.includes(nodeId));
   let request = db().from("questions").select("id,structure_id,pergunta,resposta,artigo,assunto,ordem,ativo,updated_at", { count: "exact" }).eq("lei_id", current.id).eq("ativo", true);
