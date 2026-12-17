@@ -22,7 +22,8 @@ describe("Central administrativa por lei", () => {
     expect(shell).toContain("Legislação");
     expect(shell).toContain('href={`${base}/recortes`}');
     expect(shell).toContain('href={`${base}/anki`}');
-    expect(shell).toContain("getAdminLawAnkiWarningSummary");
+    expect(shell).not.toContain("getAdminLawAnkiWarningSummary");
+    expect(shell).toContain("Number.isSafeInteger(law.total_artigos)");
     expect(shell).toContain("missingTotalArtigos");
   });
 
