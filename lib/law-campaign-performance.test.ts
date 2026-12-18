@@ -31,7 +31,7 @@ describe("performance do Estudo Ativo da Lei", () => {
     expect(questions).toContain("export async function mainQuestionById");
     expect(questions).toContain("export async function mainQuestionsByIds");
     expect(campaign).toContain("const snapshotQuestion = await mainQuestionById(context.lawId, questionId);");
-    expect(campaign).toContain("const [questions, structure] = await Promise.all([mainQuestionsByIds(lawId, level.questoes_ids), mainStructure(lawId)]);");
+    expect(campaign).toContain("const [questions, structure] = await Promise.all([mainQuestionsByIds(lawId, authorizedIds), mainStructure(lawId)]);");
     expect(campaign).toContain("const recoveredQuestion = await mainQuestionById(lawId, questionId);");
     expect(campaign).toContain("const orderedQuestions = level.questoes_ids.flatMap");
     expect(campaign).not.toContain("async function questionsByIds");
@@ -46,7 +46,7 @@ describe("performance do Estudo Ativo da Lei", () => {
   });
 
   it("retoma somente a posição persistida e recria o snapshot a partir do início após reset", () => {
-    expect(campaign).toContain("const questionId = level.proxima_posicao < level.questoes_ids.length ? level.questoes_ids[level.proxima_posicao]");
+    expect(campaign).toContain("const snapshotId = level.proxima_posicao < level.questoes_ids.length ? level.questoes_ids[level.proxima_posicao]");
     expect(campaign).toContain('update({ abandonada: true }).eq("id", current.campanha_ativa_id).eq("concluida", false).eq("abandonada", false)');
     expect(campaign).toContain('status_campanha: "nao_iniciada", campanha_ativa_id: null');
     expect(campaign).toContain("if (!current.campaignId) {");

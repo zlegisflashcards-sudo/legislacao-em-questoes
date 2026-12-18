@@ -1,7 +1,7 @@
 import { getSupabaseServerClient } from "@/lib/supabase-server";
 import { mainQuestions, mainStructure } from "@/lib/questions-main-server";
 import { descendantsForScope } from "@/lib/law-question-scope-resolution";
-import { availableLawStudyAccess } from "@/lib/law-question-scope-context";
+import { availableLawStudyAccess, isDirectArticleScopeGranted } from "@/lib/law-question-scope-context";
 import { studyQuestionsInScope } from "@/lib/tjsp-question-article-filter";
 import { collectPages } from "@/lib/law-question-pagination";
 
@@ -66,6 +66,13 @@ export async function listLawStudyContexts(studentId: string, lawId: number): Pr
   const scopesResult = await db.from("recortes_leis").select("id,nome,acesso_gratuito,status_publicacao,artigos_filtro").eq("lei_id", lawId).eq("ativo", true).in("status_publicacao", ["ativa", "em_breve"]);
   if (scopesResult.error) throw new Error(`Não foi possível carregar os recortes liberados: ${scopesResult.error.message}`);
   const scopes = (scopesResult.data ?? []) as Scope[];
+  // This table is intentionally separate from liberacoes_leis. A scoped grant
+  // never participates in any of the existing full-law authorization paths.
+  const directResult = fullAccess || !scopes.length ? { data: [], error: null } :
+    await db.from("liberacoes_recortes_alunos").select("recorte_id,artigos_filtro").eq("aluno_id", studentId).eq("lei_id", lawId).is("revogada_em", null);
+  // A server rolled out before the migration may continue to serve preexisting
+  // access, but can never authorize a direct grant when its table is unavailable.
+  const directGrants = directResult.error ? [] : (directResult.data ?? []);
   const [questions, structure, scopeLinksResult] = await Promise.all([
     mainQuestions(lawId),
     mainStructure(lawId),
@@ -76,7 +83,8 @@ export async function listLawStudyContexts(studentId: string, lawId: number): Pr
   for (const link of scopeLinksResult.data ?? []) linksByScope.set(link.recorte_id, [...(linksByScope.get(link.recorte_id) ?? []), link.structure_id]);
   const contexts: LawStudyContext[] = fullAccess ? [{ recorteId: null, nome: "Lei completa", questionCount: questions.length, structureIds: null, questionIds: questions.map((question) => question.id), availability: "ready" }] : [];
   for (const scope of scopes) {
-    if (!fullAccess && !scope.acesso_gratuito && !requestedScopeIds.includes(scope.id)) continue;
+    if (!fullAccess && !scope.acesso_gratuito && !requestedScopeIds.includes(scope.id) &&
+      !isDirectArticleScopeGranted(directGrants, scope)) continue;
     const selected = linksByScope.get(scope.id) ?? [];
     const structureIds = descendantsForScope(structure, selected);
     const scopedQuestions = studyQuestionsInScope(questions, structureIds, lawId, scope.id, scope.artigos_filtro);

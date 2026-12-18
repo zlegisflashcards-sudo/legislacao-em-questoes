@@ -1,6 +1,7 @@
 import "server-only";
 import { buildLawApkg } from "@/lib/anki-apkg-export";
 import { authorizeLawQuestionScope } from "@/lib/law-question-scope-auth";
+import { questionsAllowedByStudyScope } from "@/lib/law-question-scope-context";
 import { descendantsForScope, normalizeScopeSelection } from "@/lib/law-question-scope-resolution";
 import { resolveQuestionsForLawScope } from "@/lib/law-question-scopes";
 import { reviewState } from "@/lib/law-review-server";
@@ -16,7 +17,8 @@ export function parseCustomDeckInput(value: unknown): Input { if (!value || type
 
 export async function resolveCustomDeck(request: Request, slug: string, body: unknown) {
   const input = parseCustomDeckInput(body); const context = await authorizeLawQuestionScope(request, slug, new URL(request.url).searchParams.get("recorte_id"));
-  const [structure, scopedQuestions] = await Promise.all([mainStructure(context.lawId), resolveQuestionsForLawScope(context.lawId, context.recorte?.id ?? null)]);
+  const [structure, currentQuestions] = await Promise.all([mainStructure(context.lawId), resolveQuestionsForLawScope(context.lawId, context.recorte?.id ?? null)]);
+  const scopedQuestions = questionsAllowedByStudyScope(context, currentQuestions);
   // O escopo autorizado é a fonte final: para recortes, derive nós e ancestrais
   // das próprias questões e nunca aceite estruturas fora desse universo.
   const questionStructureIds = new Set(scopedQuestions.flatMap((question) => question.structure_id === null ? [] : [question.structure_id]));
