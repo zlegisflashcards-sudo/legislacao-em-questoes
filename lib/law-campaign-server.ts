@@ -2,6 +2,7 @@ import "server-only";
 
 import { LawStudyApiError } from "@/lib/law-study-server";
 import { authorizeLawQuestionScope } from "@/lib/law-question-scope-auth";
+import { questionsAllowedByStudyScope } from "@/lib/law-question-scope-context";
 import { bestCompletedCampaignForRecord, effectiveCampaignScore, personalRecordForAttempt } from "@/lib/law-campaign-personal-record";
 import { campaignScore } from "@/lib/law-campaign-score";
 import { buildCampaignSnapshot } from "@/lib/law-campaign-snapshot";
@@ -70,6 +71,7 @@ async function loadQuestionSnapshot(context: StudyContext) {
     const allowed = new Set(context.structureIds);
     structures = structures.filter((structure) => allowed.has(structure.id));
   }
+  questions = questionsAllowedByStudyScope(context, questions);
   if (!questions.length) throw new LawStudyApiError(404, "Esta lei ainda não possui questões disponíveis.");
   return buildCampaignSnapshot(context.recorte?.nome ?? context.title, questions, structures);
 }
@@ -125,7 +127,7 @@ async function currentLawProgress(context: StudyContext, state: Awaited<ReturnTy
     campaignId ? context.supabase.from("campanhas_leis_respostas").select("questao_id").eq("campanha_id", campaignId) : Promise.resolve({ data: [], error: null }),
   ]);
   if (answers.error) throw new LawStudyApiError(503, "Não foi possível carregar as respostas da campanha.");
-  const availableIds = new Set(questions.map((question) => question.id));
+  const availableIds = new Set(questionsAllowedByStudyScope(context, questions).map((question) => question.id));
   const answered = new Set((answers.data ?? []).flatMap((answer) => typeof answer.questao_id === "string" && availableIds.has(answer.questao_id) ? [answer.questao_id] : []));
   const total = availableIds.size;
   const answeredCount = answered.size;
@@ -276,8 +278,10 @@ async function campaignStateFor(context: StudyContext, options: CampaignStateOpt
   const all = parsed.flatMap((item) => item.questoes_ids); const completed = parsed.filter((item) => item.concluido).flatMap((item) => item.questoes_ids).length;
   const levelSummary = parsed.map((item) => ({ id: item.id, chave: item.chave_origem ?? "", nome: item.nome, concluido: item.concluido, posicao: item.proxima_posicao, totalQuestoes: item.questoes_ids.length, revisando: item.proxima_posicao >= item.questoes_ids.length && item.pendencias_ids.length > 0 }));
   if (!level) return { ...state, bestScore, record, score: activeCampaign.score ?? 0, scoreVersion: activeCampaign.score_version, correct: activeCampaign.score_version === 2 ? activeCampaign.score_competitivo_acertos : undefined, errors: activeCampaign.score_version === 2 ? activeCampaign.score_competitivo_erros : undefined, lawProgress: lawProgress ?? undefined, level: null, levels: levelSummary, question: null, progress: all.length ? Math.round(completed / all.length * 100) : 100 };
-  const questionId = level.proxima_posicao < level.questoes_ids.length ? level.questoes_ids[level.proxima_posicao] : level.pendencias_ids[0];
-  const [questions, structure] = await Promise.all([mainQuestionsByIds(lawId, level.questoes_ids), mainStructure(lawId)]);
+  const snapshotId = level.proxima_posicao < level.questoes_ids.length ? level.questoes_ids[level.proxima_posicao] : level.pendencias_ids[0];
+  const authorizedIds = questionsAllowedByStudyScope(context, level.questoes_ids.map((id) => ({ id }))).map(({ id }) => id);
+  const questionId = authorizedIds.includes(snapshotId) ? snapshotId : undefined;
+  const [questions, structure] = await Promise.all([mainQuestionsByIds(lawId, authorizedIds), mainStructure(lawId)]);
   let question = questionId ? questions.find((item) => item.id === questionId) ?? null : null;
   // O snapshot da campanha é a autoridade para a ordem. Se a consulta em lote
   // não devolver justamente a questão atual, confirme-a pelo seu ID na mesma
@@ -373,6 +377,7 @@ export async function answerCampaign(request: Request, slug: string, value: unkn
   const level = levels.find((item) => !item.concluido); if (!level) throw new LawStudyApiError(409, "Este Estudo Ativo da Lei já foi concluído.");
   const expected = level.proxima_posicao < level.questoes_ids.length ? level.questoes_ids[level.proxima_posicao] : level.pendencias_ids[0];
   if (expected !== questionId) throw new LawStudyApiError(409, "A questão atual foi atualizada. Recarregue a página.");
+  if (!questionsAllowedByStudyScope(context, [{ id: questionId }]).length) throw new LawStudyApiError(403, "Esta questão está fora do conteúdo liberado.");
   const snapshotQuestion = await mainQuestionById(context.lawId, questionId);
   const answer = snapshotQuestion ? normalizedAnswer(snapshotQuestion.resposta) : null;
   if (!answer) throw new LawStudyApiError(409, "Esta questão não possui um gabarito válido para o Estudo Ativo da Lei.");
