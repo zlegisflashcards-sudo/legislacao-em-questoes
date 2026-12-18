@@ -51,7 +51,7 @@ function reparentExpected(value: unknown) {
 }
 function structureOrder(value: unknown) { if (!Number.isSafeInteger(Number(value)) || Number(value) < 0) throw new AdminQuestoesError(400, "Posição estrutural inválida."); return Number(value); }
 function draft(value: unknown) { try { return parseQuestionDraft(value as Record<string, unknown>); } catch (error) { throw new AdminQuestoesError(400, error instanceof Error ? error.message : "Dados da questão inválidos."); } }
-async function law(lawSlug: string): Promise<Law> { const r = await db().from("leis").select("id,slug,titulo,nome_curto,codigo,total_artigos,ultima_alteracao_referencia,houve_alteracao_legislativa").eq("slug", slug(lawSlug)).eq("ativo", true).maybeSingle(); if (r.error) fail("carregar_lei", r.error); if (!r.data) throw new AdminQuestoesError(404, "Lei ativa não encontrada no banco principal."); return r.data as Law; }
+async function law(lawSlug: string, allowDraftAnki = false): Promise<Law> { const query = db().from("leis").select("id,slug,titulo,nome_curto,codigo,total_artigos,ultima_alteracao_referencia,houve_alteracao_legislativa").eq("slug", slug(lawSlug)); const r = await (allowDraftAnki ? query.or("ativo.eq.true,status_publicacao.eq.em_breve") : query.eq("ativo", true)).maybeSingle(); if (r.error) fail("carregar_lei", r.error); if (!r.data) throw new AdminQuestoesError(404, "Lei ativa não encontrada no banco principal."); return r.data as Law; }
 async function structure(leiId: number) { const r = await db().from("law_structure").select("id,lei_id,parent_id,tipo,nome,ordem,pdf_page,ativo,created_at,updated_at").eq("lei_id", leiId).eq("ativo", true).order("ordem").order("id"); if (r.error) fail("listar_estrutura", r.error); return [...(r.data ?? [])].sort(compareQuestionStructureNames) as QuestionStructureNode[]; }
 async function validateStructure(leiId: number, structureId: number | null) { if (!structureId) return; const r = await db().from("law_structure").select("id").eq("id", structureId).eq("lei_id", leiId).eq("ativo", true).maybeSingle(); if (r.error) fail("validar_estrutura", r.error); if (!r.data) throw new AdminQuestoesError(422, "A estrutura selecionada não pertence à lei ativa."); }
 function values(law: Law, d: QuestionDraft) { return { lei_id: law.id, structure_id: d.structure_id, pergunta: d.pergunta, resposta: d.resposta, justificativa: d.justificativa, assunto: d.assunto, legislacao: d.legislacao, ordem: d.ordem, titulo: d.titulo, total_artigos: d.total_artigos, slug: law.slug, capitulo: d.capitulo, secao: d.secao, subsecao: d.subsecao, artigo: d.artigo }; }
@@ -943,7 +943,7 @@ function structureMappings(value: unknown): StructureImportMapping {
 }
 function diagnostics(issues: ImportIssue[], items: Array<{ line: number; deck: string; ordem: string; pergunta: string; status: string; motivo: string | null; erro_field?: string }>) { return [...issues.map((issue) => ({ severity: "erro", line: issue.line, deck: issue.deck?.join("::") ?? "", ordem: issue.ordem ?? "", pergunta: issue.pergunta ?? "", field: issue.field ?? "arquivo", received: issue.received ?? "", expected: issue.expected ?? "", motivo: issue.message })), ...items.filter((item) => item.status === "erro").map((item) => ({ severity: "erro", line: item.line, deck: item.deck, ordem: item.ordem, pergunta: item.pergunta, field: item.erro_field ?? "estrutura", received: item.deck, expected: item.erro_field === "ordem" ? "Segmentos alfanuméricos separados por ponto" : "Deck/subdeck com níveis reconhecidos", motivo: item.motivo ?? "Estrutura inválida." }))]; }
 export async function previewQuestionImport(lawSlug: string, parsed: { rows: ImportedQuestion[]; issues: ImportIssue[] }, mappings: StructureImportMapping = {}, apkg?: Record<string, unknown>) {
-  const current = await law(lawSlug);
+  const current = await law(lawSlug, true);
   const check = validateImportSlug(parsed.rows, current.slug);
   if (!check.valid) throw new AdminQuestoesError(422, check.message ?? "O arquivo não corresponde à legislação selecionada.");
   const rows = withSlug(parsed.rows, current.slug);
@@ -1116,7 +1116,7 @@ async function rejectImportedDuplicateStatements(leiId: number, rows: ImportedQu
 }
 async function persist(lawSlug: string, rows: ImportedQuestion[], previewData: Awaited<ReturnType<typeof previewQuestionImport>>, mappings: StructureImportMapping, ignored = 0, secureUuidUpdates = false, expectedPreviewToken?: unknown) {
   if (!previewData.slug.valid || previewData.errors.length || previewData.structure.revisoes) throw new AdminQuestoesError(422, "A importação possui linhas inválidas ou destinos estruturais ainda não revisados.");
-  const current = await law(lawSlug);
+  const current = await law(lawSlug, true);
   const normalizedRows = withSlug(rows, current.slug);
   const previewByLine = new Map(previewData.items.map((item) => [item.line, item]));
   const statusByLine = new Map(previewData.items.map((item) => [item.line, item.status]));
