@@ -2,6 +2,8 @@ import "server-only";
 
 import { createSupabaseUserClient, getSupabaseServerClient } from "@/lib/supabase-server";
 
+import { isDirectArticleScopeGranted } from "@/lib/law-question-scope-context";
+
 export const shortcutColors = ["azul", "verde", "lilas", "amarelo", "laranja", "vermelho", "coral", "turquesa"] as const;
 export type ShortcutColor = (typeof shortcutColors)[number];
 export type StudentShortcut = { leiId: number; slug: string; titulo: string; recorteId: string | null; recorteNome: string | null; cor: ShortcutColor; temAcesso: boolean; produtoHref: string | null };
@@ -22,7 +24,7 @@ async function authenticatedClient(request: Request) {
   if (!token) throw new StudentShortcutsError(401, "Entre na sua conta para acessar seus atalhos.");
   const { data, error } = await getSupabaseServerClient().auth.getUser(token);
   if (error || !data.user) throw new StudentShortcutsError(401, "Sua sessão expirou. Entre novamente.");
-  return createSupabaseUserClient(token);
+  return { client: createSupabaseUserClient(token), userId: data.user.id };
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -104,8 +106,34 @@ async function withPurchaseLinks(data: StudentShortcutsData): Promise<StudentSho
   return { minhaSelecao: selectionWithLinks(data.minhaSelecao), selecoesProntas: data.selecoesProntas.map(selectionWithLinks), leisDisponiveis: data.leisDisponiveis.map(attach) };
 }
 
+/** Reflect individual excerpt entitlements without granting the parent law. */
+async function withDirectScopeAccess(data: StudentShortcutsData, userId: string): Promise<StudentShortcutsData> {
+  const candidates = [data.minhaSelecao, ...data.selecoesProntas].flatMap((selection) => selection.leis)
+    .flatMap((law) => !law.temAcesso && law.recorteId ? [law.recorteId] : []);
+  if (!candidates.length) return data;
+  const db = getSupabaseServerClient();
+  const { data: student, error: studentError } = await db.from("alunos").select("id,deve_trocar_senha").eq("user_id", userId).maybeSingle();
+  if (studentError || !student?.id || student.deve_trocar_senha === true) return data;
+  const ids = [...new Set(candidates)];
+  const { data: grants, error: grantError } = await db.from("liberacoes_recortes_alunos")
+    .select("lei_id,recorte_id,artigos_filtro").eq("aluno_id", student.id).is("revogada_em", null).in("recorte_id", ids);
+  if (grantError || !grants?.length) return data;
+  const { data: scopes, error } = await db.from("recortes_leis")
+    .select("id,lei_id,artigos_filtro,status_publicacao,leis!inner(ativo,status_publicacao)")
+    .in("id", grants.map((grant) => grant.recorte_id)).eq("ativo", true)
+    .eq("leis.ativo", true).eq("leis.status_publicacao", "ativa");
+  if (error || !scopes?.length) return data;
+  const apply = (selection: StudentShortcutSelection) => ({ ...selection, leis: selection.leis.map((law) => {
+    if (law.temAcesso || !law.recorteId) return law;
+    const scope = scopes.find((row) => row.id === law.recorteId && row.lei_id === law.leiId);
+    const matchingGrants = grants.filter((grant) => grant.lei_id === law.leiId);
+    return scope && isDirectArticleScopeGranted(matchingGrants, scope) ? { ...law, temAcesso: true } : law;
+  }) });
+  return { ...data, minhaSelecao: apply(data.minhaSelecao), selecoesProntas: data.selecoesProntas.map(apply) };
+}
+
 export async function loadStudentShortcuts(request: Request): Promise<StudentShortcutsData> {
-  const client = await authenticatedClient(request);
+  const { client, userId } = await authenticatedClient(request);
   const { data, error } = await client.rpc("obter_meus_atalhos");
   if (error) throw new StudentShortcutsError(503, "Não foi possível carregar seus atalhos agora.");
   const root = record(data);
@@ -120,12 +148,13 @@ export async function loadStudentShortcuts(request: Request): Promise<StudentSho
     const parsed = item ? parseShortcut({ ...item, temAcesso: true }) : null;
     return parsed ? [parsed] : [];
   }) : [];
-  return withPurchaseLinks(await withFullScopeNames({ minhaSelecao, selecoesProntas, leisDisponiveis }));
+  const shortcuts = await withDirectScopeAccess({ minhaSelecao, selecoesProntas, leisDisponiveis }, userId);
+  return withPurchaseLinks(await withFullScopeNames(shortcuts));
 }
 
 export async function setStudentShortcutColor(request: Request, lawId: unknown, color: unknown) {
   if (!Number.isSafeInteger(lawId) || (lawId as number) < 1 || !shortcutColors.includes(color as ShortcutColor)) throw new StudentShortcutsError(400, "Atalho ou cor inválidos.");
-  const client = await authenticatedClient(request);
+  const { client } = await authenticatedClient(request);
   const { error } = await client.rpc("definir_cor_atalho_meu_edital", { p_lei_id: lawId, p_cor: color });
   if (error) throw new StudentShortcutsError(error.code === "42501" ? 403 : 400, "Não foi possível atualizar a cor do atalho.");
 }
