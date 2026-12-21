@@ -19,6 +19,9 @@ export async function GET(request: Request) {
     if (!requestedSlug || !recorteId) return Response.json({ message: "Lei e recorte são obrigatórios." }, { status: 400 });
     try {
       const scope = await authorizeLawQuestionScope(request, requestedSlug, recorteId);
+      if (!scope.recorte || !("questionIds" in scope)) {
+        return Response.json({ message: "Este recorte não está disponível para estudo." }, { status: 403 });
+      }
       const [questions, tree] = await Promise.all([
         mainQuestionsByIds(scope.lawId, scope.questionIds ?? []),
         mainStructure(scope.lawId),
