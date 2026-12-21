@@ -63,13 +63,13 @@ export function LawStudyPageClient({ slug, ankiTutorialSettings, publicStudy, em
         const [law, state, structure, availableContexts] = await Promise.all([
           request(`/api/aluno/estudar/lei/${encodeURIComponent(slug)}${scopeQuery}`),
           request(`/api/aluno/estudar/lei/${encodeURIComponent(slug)}/campanha?resumo=1${recorteId ? `&recorte_id=${encodeURIComponent(recorteId)}` : ""}`),
-          request(`/api/questoes/estrutura?slug=${encodeURIComponent(slug)}`),
+          request(`/api/questoes/estrutura?slug=${encodeURIComponent(slug)}${recorteId ? `&recorte_id=${encodeURIComponent(recorteId)}` : ""}`),
           request(`/api/aluno/estudar/lei/${encodeURIComponent(slug)}/contextos`),
         ]);
         if (!active) return;
         if (law?.study) setStudy(law.study);
         if (state) setCampaign(state);
-        const found = Array.isArray(structure?.laws) ? structure.laws.find((item: QuestionSourceLaw) => item.slug === slug) : null;
+        const found = Array.isArray(structure?.laws) ? structure.laws.find((item: QuestionSourceLaw) => item.slug === slug.toLowerCase()) : null;
         if (!found) throw new Error("Não foi possível carregar a estrutura desta lei.");
         setSourceLaw(found);
         setContexts(Array.isArray(availableContexts?.contexts) ? availableContexts.contexts : []);
