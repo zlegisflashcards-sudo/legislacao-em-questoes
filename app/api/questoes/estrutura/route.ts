@@ -24,7 +24,7 @@ export async function GET(request: Request) {
         mainStructure(scope.lawId),
       ]);
       const allowed = questionsAllowedByStudyScope(scope, questions);
-      const byId = new Map(tree.map((node) => [node.id, node]));
+      const byId = new Map<number, (typeof tree)[number]>(tree.map((node) => [node.id, node] as const));
       const visible = new Set<number>();
       const roots = [...(scope.structureIds ?? []), ...allowed.flatMap((question) => question.structure_id === null ? [] : [question.structure_id])];
       for (const id of roots) {
