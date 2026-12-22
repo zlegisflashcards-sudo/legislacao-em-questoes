@@ -14,11 +14,12 @@ const structures = [
 ];
 const track = (structure_id: number) => ({
   id: `audio-${structure_id}`, structure_id, lei_id: law.id, ordem: structure_id, ativo: true,
-  titulo: `Capítulo ${structure_id}`, publicado_em: "2026-12-11",
+  titulo: `Capítulo ${structure_id}`, publicado_em: "2026-12-11", duracao_segundos: structure_id === 2 ? 3600 : 2100,
+  storage_path: `audios/${structure_id}.m4a`,
 });
 const audios = [track(2), track(3)];
 
-async function expectCoverage(data: { audios: unknown[]; blockChanges?: unknown[] }, percent: number, missing: number, outdated: number) {
+async function expectCoverage(data: { audios: unknown[]; blockChanges?: unknown[] }, percent: number, missing: number, outdated: number, duration: string, pending?: string) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({
     laws: [law], structures, coverages: [], jobs: [], coverageAvailable: true, blockFreshnessAvailable: true, ...data,
@@ -32,6 +33,8 @@ async function expectCoverage(data: { audios: unknown[]; blockChanges?: unknown[
     expect(coverage?.textContent).toContain(`Cobertura do LegisCast · ${percent}%`);
     expect(coverage?.querySelector('[aria-label*="desatualizados"]')?.getAttribute("aria-label"))
       .toBe(`${(percent / 100) * structures.length} cobertos, ${missing} sem áudio e ${outdated} desatualizados`);
+    expect(coverage?.querySelector('[data-testid="legiscast-total-duration"]')?.textContent).toBe(`Total de áudio: ${duration}`);
+    if (pending) expect(coverage?.textContent).toContain(pending);
   } finally {
     await act(async () => root.unmount());
     container.remove();
@@ -41,9 +44,13 @@ async function expectCoverage(data: { audios: unknown[]; blockChanges?: unknown[
 
 describe("cobertura do LegisCast no painel da lei", () => {
   it("conta a Parte quando todos os capítulos estão cobertos, sem uma faixa adicional", async () =>
-    expectCoverage({ audios }, 100, 0, 0));
+    expectCoverage({ audios }, 100, 0, 0, "1h 35min"));
   it("não conta a Parte quando falta um capítulo", async () =>
-    expectCoverage({ audios: [audios[1]] }, 50, 2, 0));
+    expectCoverage({ audios: [audios[1]] }, 50, 2, 0, "35min"));
   it("não conta a Parte quando um capítulo está desatualizado", async () =>
-    expectCoverage({ audios, blockChanges: [{ lei_id: law.id, structure_id: 2, legislacao_atualizada_em: "2026-12-12" }] }, 50, 1, 1));
+    expectCoverage({ audios, blockChanges: [{ lei_id: law.id, structure_id: 2, legislacao_atualizada_em: "2026-12-12" }] }, 50, 1, 1, "1h 35min"));
+  it("mostra zero quando não há áudio ativo", async () =>
+    expectCoverage({ audios: audios.map((audio) => ({ ...audio, ativo: false })) }, 0, 4, 0, "0min"));
+  it("indica duração incompleta sem omitir a cobertura", async () =>
+    expectCoverage({ audios: [audios[0], { ...audios[1], duracao_segundos: null }] }, 100, 0, 0, "1h 00min", "Duração pendente de 1 faixa"));
 });

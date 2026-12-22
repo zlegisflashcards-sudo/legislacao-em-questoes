@@ -7,6 +7,7 @@ import {
   isAcceptedLegiscastOriginal,
 } from "@/lib/legiscast-audio-processing";
 import { legiscastAudioDisplayTitle } from "@/lib/legiscast-audio-title";
+import { formatLegiscastTotalDuration, summarizeLegiscastAudioDuration } from "@/lib/legiscast-audio-duration";
 import { filterLegiscastAdminLaws } from "@/lib/legiscast-audios-admin-form";
 import { attachConfirmedLegiscastAudioCoverage, resolveLegiscastTrackForStructure } from "@/lib/legiscast-audio-coverage-core";
 import {
@@ -712,6 +713,7 @@ export function LegiscastAudiosAdmin({ lawContext = null }: { lawContext?: Legis
     () => selectedLaw ? tracksForLaw(audios, selectedLaw.id) : [],
     [audios, selectedLaw],
   );
+  const selectedAudioDuration = useMemo(() => summarizeLegiscastAudioDuration(selectedTracks), [selectedTracks]);
   const coverageForAudio = (audioId: string) => coverages.filter((coverage) => coverage.audio_id === audioId);
   const selectedCoverage = useMemo(
     () => selectedLaw ? legiscastCoverageForLaw(structures, audios, coverages, blockChanges, selectedLaw) : null,
@@ -880,7 +882,19 @@ export function LegiscastAudiosAdmin({ lawContext = null }: { lawContext?: Legis
               </p>
             </div>
             {selectedCoverage ? <section className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4" aria-label="Cobertura do LegisCast">
-              <div className="flex flex-wrap items-baseline justify-between gap-2"><div><h5 className="font-black text-slate-800">Cobertura do LegisCast · {selectedCoverage.total ? Math.round(((selectedCoverage.withAudio + selectedCoverage.notApplicable) / selectedCoverage.total) * 100) : 0}%</h5><p className="text-sm text-slate-600">{selectedCoverage.withAudio + selectedCoverage.notApplicable} de {selectedCoverage.total} blocos cobertos por áudio ou dispensa.</p></div><strong className="text-sm text-slate-600">{selectedCoverage.withAudio} com áudio · {selectedCoverage.notApplicable} não se aplica</strong></div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <h5 className="font-black text-slate-800">Cobertura do LegisCast · {selectedCoverage.total ? Math.round(((selectedCoverage.withAudio + selectedCoverage.notApplicable) / selectedCoverage.total) * 100) : 0}%</h5>
+                  <p className="text-sm text-slate-600">{selectedCoverage.withAudio + selectedCoverage.notApplicable} de {selectedCoverage.total} blocos cobertos por áudio ou dispensa.</p>
+                </div>
+                <div className="grid gap-1 text-sm text-slate-600 sm:text-right">
+                  <strong data-testid="legiscast-total-duration" className="text-slate-800">
+                    Total de áudio: {selectedAudioDuration.totalSeconds || !selectedAudioDuration.unknownCount ? formatLegiscastTotalDuration(selectedAudioDuration.totalSeconds) : "—"}
+                  </strong>
+                  {selectedAudioDuration.unknownCount ? <span className="text-xs text-amber-800">Duração pendente de {selectedAudioDuration.unknownCount} {selectedAudioDuration.unknownCount === 1 ? "faixa" : "faixas"}</span> : null}
+                  <strong>{selectedCoverage.withAudio} com áudio · {selectedCoverage.notApplicable} não se aplica</strong>
+                </div>
+              </div>
               <div className="flex h-3 overflow-hidden rounded-full bg-slate-200" aria-label={`${selectedCoverage.withAudio + selectedCoverage.notApplicable} cobertos, ${selectedCoverage.missing} sem áudio e ${selectedCoverage.outdated} desatualizados`}><CoverageBar value={selectedCoverage.withAudio + selectedCoverage.notApplicable} total={selectedCoverage.total} tone="emerald" /><CoverageBar value={selectedCoverage.missing} total={selectedCoverage.total} tone="amber" /><CoverageBar value={selectedCoverage.outdated} total={selectedCoverage.total} tone="red" /></div>
               <div className="grid gap-2 text-sm sm:grid-cols-3"><span className="rounded-lg bg-emerald-100 px-3 py-2 font-bold text-emerald-800">Cobertura · {selectedCoverage.total ? Math.round(((selectedCoverage.withAudio + selectedCoverage.notApplicable) / selectedCoverage.total) * 100) : 0}% · {selectedCoverage.withAudio + selectedCoverage.notApplicable}</span><span className="rounded-lg bg-amber-100 px-3 py-2 font-bold text-amber-800">Faltam · {selectedCoverage.total ? Math.round((selectedCoverage.missing / selectedCoverage.total) * 100) : 0}% · {selectedCoverage.missing}</span><span className="rounded-lg bg-red-100 px-3 py-2 font-bold text-red-800">Desatualizados · {selectedCoverage.total ? Math.round((selectedCoverage.outdated / selectedCoverage.total) * 100) : 0}% · {selectedCoverage.outdated}</span></div>
             </section> : null}
