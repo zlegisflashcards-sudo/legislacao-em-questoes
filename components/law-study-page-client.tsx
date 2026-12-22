@@ -150,6 +150,10 @@ export function LawStudyPageClient({ slug, ankiTutorialSettings, publicStudy, em
       setPdfDownloading(false);
     }
   }
+  const pdfOnlyMaterial = !publicStudy && !recorteId && selectedContext && !selectedContext.recorteId && selectedContext.questionCount === 0
+    ? study.materials.find((material) => material.type === "pdf" && material.accessAvailable)
+    : undefined;
+  if (pdfOnlyMaterial) return <Frame publicMode={false} embedded={embedded}><PdfOnlyStudyCard study={study} material={pdfOnlyMaterial} /></Frame>;
   if (compact) return <CompactStudyCard study={study} campaign={campaign} slug={slug} recorteId={selectedContext?.recorteId ?? recorteId} />;
   return <Frame publicMode={Boolean(publicStudy)} embedded={embedded}><div className="law-study-layout grid min-w-0 gap-5 sm:gap-6">
     <header className="min-w-0 rounded-3xl border border-blue-100 bg-white p-4 shadow-sm sm:p-7 law-study-hero">
@@ -166,6 +170,48 @@ export function LawStudyPageClient({ slug, ankiTutorialSettings, publicStudy, em
     {!publicStudy && showContextSelector && !activeCampaign ? <StudyContextSelector slug={slug} contexts={contexts} selected={selectedContext} /> : null}
     {selectedContext ? <section className="law-study-surface min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-7"><div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div className="min-w-0"><p className="text-sm font-black uppercase tracking-wide text-blue-700">{modeLabel}</p><h2 className="mt-1 text-2xl font-black text-[#062a5f]">Estrutura da lei</h2><p className="mt-2 text-sm text-slate-600">Escolha livremente o conteúdo e estude no seu ritmo.</p></div><div className="grid w-full gap-3 sm:flex sm:w-auto sm:flex-wrap"><Link href={`/questoes/${encodeURIComponent(slug)}/estudar?teste=1${contextQuery}`} className="law-study-button-primary inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-700 px-4 py-2 font-black text-white hover:bg-blue-600">🎯 Criar teste</Link>{tree.length > 0 ? <Link href={`/questoes/${encodeURIComponent(slug)}/estudar?livre=1${contextQuery}`} className="law-study-button-secondary inline-flex min-h-11 items-center justify-center rounded-xl border border-blue-700 px-4 py-2 font-black text-blue-700 hover:bg-blue-50">{selectedContext.recorteId ? "Estudar recorte inteiro" : "Estudar lei inteira"}</Link> : null}</div></div><div className="law-study-list mt-5 min-w-0 overflow-hidden rounded-2xl border border-slate-200"><div className="hidden items-center gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 text-xs font-black uppercase tracking-wide text-slate-500 sm:flex"><span className="flex-1">Nível</span><span>Questões</span></div>{tree.length ? tree.map((node) => <StructureTreeNode key={node.id} node={node} slug={slug} recorteId={selectedContext.recorteId} allowedStructureIds={selectedContext.structureIds} />) : <RootDeck study={study} slug={slug} count={selectedContext.questionCount} recorteId={selectedContext.recorteId} />}</div></section> : null}
   </div>{resetOpen ? <ResetModal saving={resetting} onCancel={() => setResetOpen(false)} onConfirm={() => void reset()} /> : null}</Frame>;
+}
+
+function PdfOnlyStudyCard({ study, material }: { study: LawStudyData; material: LawStudyMaterial }) {
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState("");
+  async function download() {
+    setDownloading(true);
+    setError("");
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session?.access_token) throw new Error("Sua sessão expirou. Entre novamente para baixar o PDF.");
+      const response = await fetch(`/api/aluno/estudar/lei/${encodeURIComponent(study.law.slug)}/materiais/${material.id}/download`, {
+        headers: { Authorization: `Bearer ${data.session.access_token}` },
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const failure = await response.json().catch(() => null);
+        throw new Error(failure?.message || "Não foi possível baixar a legislação.");
+      }
+      const blob = await response.blob();
+      if (await blob.slice(0, 5).text() !== "%PDF-") throw new Error("O arquivo recebido não é um PDF válido.");
+      const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${study.law.slug}-legislacao-esquematizada.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Não foi possível baixar a legislação.");
+    } finally {
+      setDownloading(false);
+    }
+  }
+  return <section className="min-w-0 rounded-3xl border border-blue-100 bg-white p-4 shadow-sm sm:p-7">
+    {study.law.code ? <p className="text-xs font-black uppercase tracking-wide text-blue-700">{study.law.code}</p> : null}
+    <h1 className="mt-2 break-words text-3xl font-black tracking-tight text-[#062a5f] sm:text-4xl">{study.law.title}</h1>
+    <p className="mt-3 text-slate-600">Material complementar de legislação esquematizada em PDF.</p>
+    <button type="button" disabled={downloading} onClick={() => void download()} className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-blue-700 px-4 py-2 font-black text-white hover:bg-blue-600 disabled:opacity-60">{downloading ? "Baixando…" : "Baixar PDF da legislação esquematizada"}</button>
+    {error ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{error}</p> : null}
+  </section>;
 }
 
 function CompactStudyCard({ study, campaign, slug, recorteId }: { study: LawStudyData; campaign: Campaign; slug: string; recorteId: string | null }) {
