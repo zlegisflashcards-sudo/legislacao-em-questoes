@@ -4,7 +4,7 @@ import { mergeAttributes, Node } from "@tiptap/core";
 import { TableKit } from "@tiptap/extension-table";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { validarEstruturaHtml } from "@/lib/legisbot/prepare-comment-html";
 import { sanitizarComentarioHtml } from "@/lib/legisbot/sanitize-comment-html";
@@ -34,6 +34,16 @@ const HighlightBlock = Node.create({
   },
 });
 
+const CommentImage = Node.create({
+  name: "commentImage",
+  group: "block",
+  atom: true,
+  draggable: true,
+  addAttributes() { return { src: { default: null }, alt: { default: "" } }; },
+  parseHTML() { return [{ tag: "img[src]" }]; },
+  renderHTML({ HTMLAttributes }) { return ["img", mergeAttributes(HTMLAttributes)]; },
+});
+
 function safeEditorContent(value: string) {
   return sanitizarComentarioHtml(value) || "<p></p>";
 }
@@ -42,6 +52,9 @@ export function LegisBotRichEditor({ error, onChange, value }: LegisBotRichEdito
   const onChangeRef = useRef(onChange);
   const codeRef = useRef<HTMLTextAreaElement>(null);
   const lineNumbersRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [imageError, setImageError] = useState("");
   const structureError = useMemo(() => validarEstruturaHtml(value), [value]);
   const lineNumbers = useMemo(
     () => Array.from({ length: Math.max(1, value.split("\n").length) }, (_, index) => index + 1),
@@ -71,6 +84,7 @@ export function LegisBotRichEditor({ error, onChange, value }: LegisBotRichEdito
         table: { resizable: true },
       }),
       HighlightBlock,
+      CommentImage,
     ],
     content: safeEditorContent(value),
     editorProps: {
@@ -151,6 +165,26 @@ export function LegisBotRichEditor({ error, onChange, value }: LegisBotRichEdito
     }
   }
 
+  async function addImage(file: File | undefined) {
+    if (!file || !editor) return;
+    setImageError("");
+    setUploading(true);
+    const position = editor.state.selection.from;
+    try {
+      const data = new FormData();
+      data.set("image", file);
+      const response = await fetch("/api/admin/legisbot/imagem", { method: "POST", body: data });
+      const result = await response.json();
+      if (!response.ok || typeof result.url !== "string") throw new Error(result.error || "Não foi possível enviar a imagem.");
+      editor.chain().focus().insertContentAt(Math.min(position, editor.state.doc.content.size), { type: "commentImage", attrs: { src: result.url, alt: file.name.replace(/\.[^.]+$/, "") } }).run();
+    } catch (err) {
+      setImageError(err instanceof Error ? err.message : "Não foi possível enviar a imagem.");
+    } finally {
+      setUploading(false);
+      if (imageRef.current) imageRef.current.value = "";
+    }
+  }
+
   return (
     <section className="admin-editor-grid" aria-label="Editor bidirecional do comentário">
       <div className="admin-editor-pane admin-code-pane">
@@ -206,6 +240,8 @@ export function LegisBotRichEditor({ error, onChange, value }: LegisBotRichEdito
           <button type="button" className={state?.blockquote ? "is-active" : ""} aria-label="Citação" title="Citação" onClick={() => editor?.chain().focus().toggleBlockquote().run()}>❝</button>
           <button type="button" className={state?.highlight ? "is-active" : ""} aria-label="Bloco de destaque" title="Bloco de destaque" onClick={() => editor?.chain().focus().toggleWrap("legisbotHighlight").run()}>Destaque</button>
           <button type="button" className={state?.link ? "is-active" : ""} aria-label="Link" title="Inserir ou editar link" onClick={setLink}>🔗</button>
+          <button type="button" disabled={uploading || !editor} onClick={() => imageRef.current?.click()}>{uploading ? "Enviando…" : "Adicionar imagem"}</button>
+          <input ref={imageRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(event) => void addImage(event.target.files?.[0])} />
           <button type="button" aria-label="Separador" title="Inserir separador" onClick={() => editor?.chain().focus().setHorizontalRule().run()}>―</button>
           <span className="admin-toolbar-divider" />
           <button type="button" aria-label="Desfazer" title="Desfazer" onClick={() => editor?.chain().focus().undo().run()}>↶</button>
@@ -223,6 +259,8 @@ export function LegisBotRichEditor({ error, onChange, value }: LegisBotRichEdito
             </>
           )}
         </div>
+
+        {imageError ? <p className="admin-field-error" role="alert">{imageError}</p> : null}
 
         <div className="admin-visual-editor-scroll">
           <EditorContent editor={editor} />
