@@ -31,3 +31,22 @@ describe("central de revisão da página da lei", () => {
     expect(player).toContain('aria-label={favorite ? "Remover dos favoritos" : "Adicionar aos favoritos"}');
   });
 });
+
+
+describe("módulos complementares somente em PDF", () => {
+  it("renderiza um cartão próprio somente para lei integral sem questões e com material autorizado", () => {
+    expect(lawPage).toContain('!publicStudy && !recorteId && selectedContext && !selectedContext.recorteId && selectedContext.questionCount === 0');
+    expect(lawPage).toContain('study.materials.find((material) => material.type === "pdf" && material.accessAvailable)');
+    expect(lawPage).toContain('<PdfOnlyStudyCard study={study} material={pdfOnlyMaterial} />');
+    expect(lawPage.indexOf('<PdfOnlyStudyCard study={study} material={pdfOnlyMaterial} />')).toBeLessThan(lawPage.indexOf('Baixar questões para Anki'));
+  });
+  it("utiliza a rota autenticada de materiais, valida o PDF e não usa o link externo", () => {
+    const card = lawPage.slice(lawPage.indexOf("function PdfOnlyStudyCard"), lawPage.indexOf("function CompactStudyCard"));
+    expect(card).toContain('/materiais/${material.id}/download');
+    expect(card).toContain('Authorization: `Bearer ${data.session.access_token}`');
+    expect(card).toContain('blob.slice(0, 5).text() !== "%PDF-"');
+    expect(card).toContain("Baixar PDF da legislação esquematizada");
+    expect(card).not.toContain("accessUrl");
+    expect(card).not.toContain("Baixar PDF das questões");
+  });
+});
