@@ -79,7 +79,7 @@ export function LawLegiscastPageClient({ slug }: { slug: string }) {
           <p className="mt-1 text-sm text-slate-600">Estude em qualquer lugar com nossa legislação explicada em áudio!</p>
         </div>
         <Image src="/images/legiscast-hosts.png" alt="Capa dos hosts do LegisCast" width={220} height={220} className="mx-auto mb-4 aspect-square w-[min(100%,220px)] rounded-2xl object-cover" />
-        <LegiscastAudioPlayer key={`audio-${attempt}`} slug={slug} embedded onReady={completeAudio} onError={setError} onSessionRequired={redirectToLogin} />
+        <LegiscastAudioPlayer key={`audio-${attempt}`} slug={slug} embedded lawTitle={lawTitle ?? undefined} onReady={completeAudio} onError={setError} onSessionRequired={redirectToLogin} />
       </section>
     </div>
   </main>;
