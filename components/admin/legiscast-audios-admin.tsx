@@ -211,7 +211,7 @@ function manualFreshnessLabel(audio: Audio) {
   const date = formatUpdatedAt(audio.situacao_atualizacao_em);
   const reference = audio.situacao_atualizacao_alteracao_referencia?.trim();
   const changeDate = formatPublicationDate(audio.situacao_atualizacao_alteracao_data);
-  return `${status} em ${date}${reference ? ` · ${reference}${changeDate !== "—" ? ` (${changeDate})` : ""}` : ""}`;
+  return `${status} em ${date}${reference ? ` · Última alteração da lei na revisão: ${reference}${changeDate !== "—" ? ` (${changeDate})` : ""}` : ""}`;
 }
 function tracksCoveringStructure(tracks: Audio[], coverages: Coverage[], structureId: number) {
   return tracks.filter((audio) => audio.structure_id === structureId || coverages.some((coverage) => coverage.audio_id === audio.id && coverage.structure_id === structureId));
@@ -375,7 +375,8 @@ function FreshnessConfirmation({
       <dl className="grid gap-2 rounded-lg bg-slate-50 p-3 text-sm">
         <div><dt className="font-bold text-slate-700">Incluído em</dt><dd>{formatUpdatedAt(audio.created_at)}</dd></div>
         <div><dt className="font-bold text-slate-700">Publicado em</dt><dd>{formatPublicationDate(audio.publicado_em)}</dd></div>
-        <div><dt className="font-bold text-slate-700">Critério automático</dt><dd>Alteração registrada no bloco após a inclusão do áudio.</dd></div>
+        <div><dt className="font-bold text-slate-700">Critério automático</dt><dd>Alteração de conteúdo jurídico registrada no bloco coberto, após inclusão ou revisão do áudio.</dd></div>
+        {law.ultima_alteracao_referencia ? <div><dt className="font-bold text-slate-700">Última alteração da lei (informativa)</dt><dd>{law.ultima_alteracao_referencia} ({formatPublicationDate(law.ultima_alteracao_data)})</dd><dd>Não implica alteração nesta faixa.</dd></div> : null}
       </dl>
       <label className="grid gap-1 text-sm font-bold">Motivo ou observação (opcional)<textarea name="reason" maxLength={2000} defaultValue={audio.situacao_atualizacao_motivo ?? ""} placeholder={markingOutdated ? "Ex.: alteração ainda não gravada nesta faixa." : "Ex.: áudio revisado conforme a alteração indicada."} /></label>
       <div className="flex flex-wrap gap-2">

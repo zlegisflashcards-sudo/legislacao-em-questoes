@@ -15,6 +15,21 @@ function isoDate(value: string | null | undefined) {
   return /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : null;
 }
 
+// Com datas sem hora, conserva a comparação por dia. Quando as duas
+// datas têm horário (incluindo offset), respeita a ordem real das edições.
+function occurredAtOrAfter(value: string | null | undefined, change: string | null | undefined) {
+  const valueDate = isoDate(value);
+  const changeDate = isoDate(change);
+  if (!changeDate) return true;
+  if (!valueDate) return false;
+  if (String(value).length > 10 && String(change).length > 10) {
+    const first = Date.parse(String(value));
+    const second = Date.parse(String(change));
+    if (Number.isFinite(first) && Number.isFinite(second)) return first >= second;
+  }
+  return valueDate >= changeDate;
+}
+
 /**
  * A atualização global da lei é informativa: só a alteração explícita do
  * bloco/artigo coberto pode deixar seu áudio automaticamente desatualizado.
@@ -26,18 +41,15 @@ export function legiscastTrackFreshness(
   if (!track.ativo) return "inactive";
   if (track.situacao_atualizacao_manual === "desatualizado") return "outdated";
 
-  const blockChangeDate = isoDate(blockChangedAt);
   if (
     track.situacao_atualizacao_manual === "atual" &&
-    (!blockChangeDate || (isoDate(track.situacao_atualizacao_em) ?? "") >= blockChangeDate)
+    occurredAtOrAfter(track.situacao_atualizacao_em, blockChangedAt)
   ) {
     return "current";
   }
 
-  const insertedAt = isoDate(track.created_at) ?? isoDate(track.publicado_em);
-  return blockChangeDate && (!insertedAt || insertedAt < blockChangeDate)
-    ? "outdated"
-    : "current";
+  const insertedAt = isoDate(track.created_at) ? track.created_at : track.publicado_em;
+  return occurredAtOrAfter(insertedAt, blockChangedAt) ? "current" : "outdated";
 }
 
 export function legiscastStructureFreshness(

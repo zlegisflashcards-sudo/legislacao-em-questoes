@@ -8,6 +8,7 @@ import { normalizedLegisBotLegislation } from "@/lib/legisbot/source";
 import { legislativeDocumentParagraphs, matchDocumentStructureTrail, parseLegislativeDocument } from "@/lib/legislative-document-import";
 import { planLegislativeReferenceIdentifierRepair, type LegislativeReferenceIdentifierRepair } from "@/lib/legislative-reference-identifiers";
 import { sanitizeLegalHtmlCore } from "@/lib/legisbot/sanitize-legal-html-core";
+import { hasLegiscastLegalTextChange } from "@/lib/legiscast-legal-text-change";
 import { formatLegalReferenceFromOrder } from "@/lib/article-order-structure";
 import { detectManualLegislativeReference, isCanonicalManualReferenceOrder, preserveManualLegislationLineBreaks } from "@/lib/manual-legislative-reference";
 
@@ -600,7 +601,7 @@ export async function importQuestionLegislationToReferences(lawSlug: string) {
   return { imported, skippedExisting, skippedConflicts, skippedEmpty };
 }
 
-export async function saveLegislativeReference(input: { id: string; identification: unknown; legislation: unknown; status?: unknown; revokingLaw?: unknown }) {
+export async function saveLegislativeReference(input: { id: string; identification: unknown; legislation: unknown; status?: unknown; revokingLaw?: unknown; editorialOnly?: boolean }) {
   await exigirAdministrador();
   const identification = text(input.identification, 500);
   const legislation = sanitizarHtmlLegislacao(text(input.legislation));
@@ -613,7 +614,7 @@ export async function saveLegislativeReference(input: { id: string; identificati
   if (current.error || !current.data) throw new Error("Não foi possível localizar a referência legislativa.");
   // A desatualização do LegisCast só é disparada por conteúdo legal alterado.
   // Alterações de identificação, situação ou metadados não mudam essa data.
-  const legislationChanged = sanitizarHtmlLegislacao(String(current.data.legislacao ?? "")) !== legislation;
+  const legislationChanged = hasLegiscastLegalTextChange(current.data.legislacao, legislation, input.editorialOnly === true);
   const result = await db.from("legislative_references").update({
     identificacao: identification,
     legislacao: legislation || null,

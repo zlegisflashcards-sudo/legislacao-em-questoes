@@ -48,6 +48,17 @@ describe("controle de atualização editorial do LegisCast", () => {
     }, "2026-11-20T13:00:00Z")).toBe("outdated");
   });
 
+  it("desatualiza quando uma alteração jurídica ocorre depois da revisão no mesmo dia", () => {
+    const track = {
+      ativo: true,
+      created_at: "2026-09-24",
+      situacao_atualizacao_manual: "atual" as const,
+      situacao_atualizacao_em: "2026-12-29T12:00:00Z",
+    };
+    expect(legiscastTrackFreshness(track, "2026-12-29T11:59:00Z")).toBe("current");
+    expect(legiscastTrackFreshness(track, "2026-12-29T12:01:00Z")).toBe("outdated");
+  });
+
   it("não deixa faixa inativa cobrir uma estrutura", () => {
     expect(legiscastStructureFreshness([
       { ativo: false, publicado_em: "2026-11-18" },

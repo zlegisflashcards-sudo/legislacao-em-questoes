@@ -32,7 +32,8 @@ describe("controle editorial de desatualização do LegisCast", () => {
   it("mostra inclusão, publicação e alteração legislativa antes da confirmação", () => {
     expect(client).toContain("Marcar áudio como desatualizado");
     expect(client).toContain("Incluído em");
-    expect(client).toContain("Última alteração incorporada");
+    expect(client).toContain("Última alteração da lei (informativa)");
+    expect(client).toContain("Não implica alteração nesta faixa.");
     expect(client).toContain("Usar cálculo automático");
     expect(client).toContain('operation: "update-freshness"');
   });
