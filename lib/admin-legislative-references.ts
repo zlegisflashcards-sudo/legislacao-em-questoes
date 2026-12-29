@@ -8,6 +8,7 @@ import { normalizedLegisBotLegislation } from "@/lib/legisbot/source";
 import { legislativeDocumentParagraphs, matchDocumentStructureTrail, parseLegislativeDocument } from "@/lib/legislative-document-import";
 import { planLegislativeReferenceIdentifierRepair, type LegislativeReferenceIdentifierRepair } from "@/lib/legislative-reference-identifiers";
 import { sanitizeLegalHtmlCore } from "@/lib/legisbot/sanitize-legal-html-core";
+import { hasLegiscastLegalTextChange } from "@/lib/legiscast-legal-text-change";
 import { formatLegalReferenceFromOrder } from "@/lib/article-order-structure";
 import { detectManualLegislativeReference, isCanonicalManualReferenceOrder, preserveManualLegislationLineBreaks } from "@/lib/manual-legislative-reference";
 
@@ -600,7 +601,7 @@ export async function importQuestionLegislationToReferences(lawSlug: string) {
   return { imported, skippedExisting, skippedConflicts, skippedEmpty };
 }
 
-export async function saveLegislativeReference(input: { id: string; identification: unknown; legislation: unknown; status?: unknown; revokingLaw?: unknown }) {
+export async function saveLegislativeReference(input: { id: string; identification: unknown; legislation: unknown; status?: unknown; revokingLaw?: unknown; editorialOnly?: boolean }) {
   await exigirAdministrador();
   const identification = text(input.identification, 500);
   const legislation = sanitizarHtmlLegislacao(text(input.legislation));
@@ -609,11 +610,11 @@ export async function saveLegislativeReference(input: { id: string; identificati
   const status = input.status === "revogada" ? "revogada" : "preparada";
   const revokingLaw = text(input.revokingLaw, 500);
   const db = getSupabaseServerClient();
-  const current = await db.from("legislative_references").select("id,legislacao").eq("id", input.id).maybeSingle();
+  const current = await db.from("legislative_references").select("id,legislacao,updated_at").eq("id", input.id).maybeSingle();
   if (current.error || !current.data) throw new Error("Não foi possível localizar a referência legislativa.");
   // A desatualização do LegisCast só é disparada por conteúdo legal alterado.
   // Alterações de identificação, situação ou metadados não mudam essa data.
-  const legislationChanged = sanitizarHtmlLegislacao(String(current.data.legislacao ?? "")) !== legislation;
+  const legislationChanged = hasLegiscastLegalTextChange(current.data.legislacao, legislation, input.editorialOnly === true);
   const result = await db.from("legislative_references").update({
     identificacao: identification,
     legislacao: legislation || null,
@@ -622,8 +623,8 @@ export async function saveLegislativeReference(input: { id: string; identificati
     lei_revogadora: status === "revogada" ? revokingLaw : null,
     revogado_em: status === "revogada" ? new Date().toISOString() : null,
     ...(legislationChanged ? { legislacao_atualizada_em: new Date().toISOString() } : {}),
-  }).eq("id", input.id).select("id").maybeSingle();
-  if (result.error || !result.data) throw new Error("Não foi possível salvar a referência legislativa.");
+  }).eq("id", input.id).eq("updated_at", current.data.updated_at).select("id").maybeSingle();
+  if (result.error || !result.data) throw new Error("Não foi possível salvar a referência legislativa. Atualize a página e confira a versão atual.");
 }
 
 /** Toggles the visual inactive state while preserving text, UUID and links. */

@@ -44,21 +44,25 @@ describe("LegisCast separado sem PDF", () => {
     vi.unstubAllGlobals();
   });
 
-  it("consulta somente o catálogo autorizado e mantém seleção em ordem legal, sem autoplay", async () => {
-    const fetchMock = vi.fn(async () => Response.json({ audios: tracks, structure, recorte: null, lawTitle: "Lei de teste" }));
+  it("consulta o catálogo e a disponibilidade de PDF com autorização e mantém seleção em ordem legal, sem autoplay", async () => {
+    const fetchMock = vi.fn(async (url: string) => Response.json(url === audioPath ? { audios: tracks, structure, recorte: null, lawTitle: "Lei de teste" } : { materialId: null }));
     vi.stubGlobal("fetch", fetchMock);
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
 
     await mount();
 
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(audioPath, {
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledWith(`/api/legisbot/${slug}/pdf-material`, {
+      headers: { Authorization: "Bearer fixture-audio" }, cache: "no-store",
+    });
+    expect(fetchMock).toHaveBeenCalledWith(audioPath, {
       headers: { Authorization: "Bearer fixture-audio" }, cache: "no-store",
     });
     expect(container.querySelector("h1")?.textContent).toBe("Lei de teste");
     expect(container.querySelector("audio")?.getAttribute("src")).toBe(tracks[0].url);
     const playlist = container.querySelector('nav[aria-label="Playlist do LegisCast"]');
     const choices = [...(playlist?.querySelectorAll("button") ?? [])];
-    expect(choices.map((button) => button.textContent)).toEqual(["▶ Capítulo I", "▶ Capítulo II"]);
+    expect(choices.map((button) => button.textContent)).toEqual(["▶ Primeira faixa", "▶ Segunda faixa"]);
     expect(playlist?.textContent).toContain("Título I"); // Metadado de página não cria um botão de PDF.
     expect(container.textContent).not.toMatch(/PDF|Imprimir/);
     await act(async () => choices[1].click());

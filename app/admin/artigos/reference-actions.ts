@@ -53,6 +53,7 @@ export async function savePreparedLegislativeReference(formData: FormData) {
     legislation: formData.get("legislation"),
     status: formData.get("status"),
     revokingLaw: formData.get("revoking_law"),
+    editorialOnly: value(formData, "editorial_only") === "1",
   });
   const slug = value(formData, "slug").toLowerCase();
   const ordem = value(formData, "ordem");

@@ -15,6 +15,7 @@ import {
   legiscastTrackFreshness,
 } from "@/lib/legiscast-audio-freshness";
 import { resolveLegiscastStudyUnits } from "@/lib/legiscast-study-units-core";
+import { latestBlockChangesByTrack, type BlockChange, type TrackChanges } from "@/lib/legiscast-block-changes";
 import { LawSearchSelect } from "@/components/law-search-select";
 import { descendantsForScope } from "@/lib/law-question-scope-resolution";
 import { structureForLegiscastScope } from "@/lib/legiscast-scope";
@@ -30,7 +31,7 @@ type Structure = {
   ordem: number;
   audio_not_applicable: boolean;
 };
-type Audio = {
+type Audio = TrackChanges & {
   id: string;
   lei_id: number;
   structure_id: number | null;
@@ -59,11 +60,6 @@ type Coverage = {
   created_at?: string;
   created_by?: string | null;
 };
-type BlockChange = {
-  lei_id: number;
-  structure_id: number | null;
-  legislacao_atualizada_em: string;
-};
 type Job = {
   id: string;
   structure_id: number | null;
@@ -84,6 +80,7 @@ type LegiscastCoverage = {
   notApplicable: number;
   missing: number;
   outdated: number;
+  check: number;
 };
 type DuplicateConflict = {
   kind: "direct-duplicate" | "coverage-overlap";
@@ -193,28 +190,21 @@ function structuresForLaw(structures: Structure[], lawId: number) {
         first.ordem - second.ordem || first.nome.localeCompare(second.nome),
     );
 }
-function latestBlockChange(changes: BlockChange[], lawId: number, structureIds: readonly (number | null)[]) {
-  const ids = new Set(structureIds);
-  return changes
-    .filter((change) => change.lei_id === lawId && ids.has(change.structure_id))
-    .map((change) => change.legislacao_atualizada_em)
-    .sort()
-    .at(-1) ?? null;
+function audioStatusForTracks(tracks: Audio[]) { return legiscastStructureFreshness(tracks); }
+function audioBlockChange(audio: Audio) {
+  const check = legiscastTrackFreshness(audio) === "check";
+  const date = check ? audio.checkAt : audio.legalChangeAt;
+  const order = check ? audio.checkOrder : audio.changedOrder;
+  if (!date) return "";
+  return ` · ${check ? "dispositivo cadastrado em" : "bloco alterado em"} ${formatUpdatedAt(date)}${order ? " · Ordem " + order : ""}`;
 }
-function audioBlockChange(audio: Audio, coverages: Coverage[], changes: BlockChange[]) {
-  return latestBlockChange(changes, audio.lei_id, [
-    audio.structure_id,
-    ...coverages.filter((coverage) => coverage.audio_id === audio.id).map((coverage) => coverage.structure_id),
-  ]);
-}
-function audioStatusForTracks(tracks: Audio[], blockChangedAt?: string | null) { return legiscastStructureFreshness(tracks, blockChangedAt); }
 function manualFreshnessLabel(audio: Audio) {
   if (!audio.situacao_atualizacao_manual) return null;
   const status = audio.situacao_atualizacao_manual === "desatualizado" ? "Marcado como desatualizado" : "Revisão confirmada";
   const date = formatUpdatedAt(audio.situacao_atualizacao_em);
   const reference = audio.situacao_atualizacao_alteracao_referencia?.trim();
   const changeDate = formatPublicationDate(audio.situacao_atualizacao_alteracao_data);
-  return `${status} em ${date}${reference ? ` · ${reference}${changeDate !== "—" ? ` (${changeDate})` : ""}` : ""}`;
+  return `${status} em ${date}${reference ? ` · Última alteração da lei na revisão: ${reference}${changeDate !== "—" ? ` (${changeDate})` : ""}` : ""}`;
 }
 function tracksCoveringStructure(tracks: Audio[], coverages: Coverage[], structureId: number) {
   return tracks.filter((audio) => audio.structure_id === structureId || coverages.some((coverage) => coverage.audio_id === audio.id && coverage.structure_id === structureId));
@@ -222,6 +212,7 @@ function tracksCoveringStructure(tracks: Audio[], coverages: Coverage[], structu
 function resolvedTracksCoveringStructure(tracks: Audio[], coverages: Coverage[], structures: Structure[], structureId: number) {
   const resolution = resolveLegiscastTrackForStructure({
     structureId,
+    inheritEditorialCoverage: true,
     structures: structures.map((structure) => ({ id: structure.id, parentId: structure.parent_id })),
     tracks: attachConfirmedLegiscastAudioCoverage(
       tracks.map((audio) => ({ id: audio.id, structureId: audio.structure_id, active: audio.ativo })),
@@ -231,16 +222,16 @@ function resolvedTracksCoveringStructure(tracks: Audio[], coverages: Coverage[],
   if (!resolution || "pending" in resolution) return { tracks: tracksCoveringStructure(tracks, coverages, structureId), inherited: false, sourceStructureId: null };
   return { tracks: tracks.filter((audio) => audio.id === resolution.track.id), inherited: resolution.source === "ancestor", sourceStructureId: resolution.source === "ancestor" ? resolution.coveredByStructureId ?? null : null };
 }
-function coveredByChildStructures(structureId: number, structures: Structure[], tracks: Audio[], coverages: Coverage[], changes: BlockChange[], lawId: number): boolean {
+function coveredByChildStructures(structureId: number, structures: Structure[], tracks: Audio[], coverages: Coverage[]): boolean {
   const children = structures.filter((structure) => structure.parent_id === structureId);
   if (!children.length) return false;
   return children.every((child) => {
     const resolved = resolvedTracksCoveringStructure(tracks, coverages, structures, child.id);
-    if (audioStatusForTracks(resolved.tracks, latestBlockChange(changes, lawId, [child.id])) === "current") return true;
-    return coveredByChildStructures(child.id, structures, tracks, coverages, changes, lawId);
+    if (audioStatusForTracks(resolved.tracks) === "current") return true;
+    return coveredByChildStructures(child.id, structures, tracks, coverages);
   });
 }
-function legiscastCoverageForLaw(structures: Structure[], audios: Audio[], coverages: Coverage[], changes: BlockChange[], law: Law, scopeIds: Set<number> | null): LegiscastCoverage {
+function legiscastCoverageForLaw(structures: Structure[], audios: Audio[], coverages: Coverage[], law: Law, scopeIds: Set<number> | null): LegiscastCoverage {
   const lawStructures = structuresForLaw(structures, law.id);
   const lawTracks = tracksForLaw(audios, law.id);
   // A própria lei é a raiz da organização. Quando ela ainda não possui
@@ -249,13 +240,13 @@ function legiscastCoverageForLaw(structures: Structure[], audios: Audio[], cover
   if (!lawStructures.length && !scopeIds) {
     const status = audioStatusForTracks(
       lawTracks.filter((audio) => audio.structure_id === null),
-      latestBlockChange(changes, law.id, [null]),
     );
     return {
       total: 1,
       tracks: lawTracks,
       withAudio: status === "current" ? 1 : 0,
       notApplicable: 0,
+      check: status === "check" ? 1 : 0,
       outdated: status === "outdated" ? 1 : 0,
       missing: status === "none" ? 1 : 0,
     };
@@ -263,22 +254,24 @@ function legiscastCoverageForLaw(structures: Structure[], audios: Audio[], cover
   let withAudio = 0;
   let notApplicable = 0;
   let outdated = 0;
+  let check = 0;
   const trackIds = new Set<string>();
   const blocks = scopeIds ? lawStructures.filter((structure) => scopeIds.has(structure.id)) : lawStructures;
   blocks.forEach((structure) => {
     const coverage = resolvedTracksCoveringStructure(lawTracks, coverages, lawStructures, structure.id);
     coverage.tracks.forEach((track) => trackIds.add(track.id));
-    const status = audioStatusForTracks(coverage.tracks, latestBlockChange(changes, law.id, [structure.id]));
+    const status = audioStatusForTracks(coverage.tracks);
     const coveredByChildren = status === "none" &&
-      coveredByChildStructures(structure.id, lawStructures, lawTracks, coverages, changes, law.id);
+      coveredByChildStructures(structure.id, lawStructures, lawTracks, coverages);
     if (status === "current" || coveredByChildren) withAudio += 1;
     else if (status === "outdated") outdated += 1;
+    else if (status === "check") check += 1;
     else if (structure.audio_not_applicable) notApplicable += 1;
   });
-  return { total: blocks.length, tracks: scopeIds ? lawTracks.filter((track) => trackIds.has(track.id)) : lawTracks, withAudio, notApplicable, outdated, missing: blocks.length - withAudio - notApplicable - outdated };
+  return { total: blocks.length, tracks: scopeIds ? lawTracks.filter((track) => trackIds.has(track.id)) : lawTracks, withAudio, notApplicable, outdated, check, missing: blocks.length - withAudio - notApplicable - outdated - check };
 }
-function CoverageBar({ value, total, tone }: { value: number; total: number; tone: "emerald" | "amber" | "red" }) {
-  return <span className={`h-full ${tone === "emerald" ? "bg-emerald-500" : tone === "red" ? "bg-red-500" : "bg-amber-400"}`} style={{ width: `${total ? (value / total) * 100 : 0}%` }} />;
+function CoverageBar({ value, total, tone }: { value: number; total: number; tone: "emerald" | "amber" | "red" | "blue" }) {
+  return <span className={`h-full ${tone === "emerald" ? "bg-emerald-500" : tone === "blue" ? "bg-blue-500" : tone === "red" ? "bg-red-500" : "bg-amber-400"}`} style={{ width: `${total ? (value / total) * 100 : 0}%` }} />;
 }
 function structureOptions(structures: Structure[], lawId: number) {
   const lawStructures = structuresForLaw(structures, lawId);
@@ -382,7 +375,8 @@ function FreshnessConfirmation({
       <dl className="grid gap-2 rounded-lg bg-slate-50 p-3 text-sm">
         <div><dt className="font-bold text-slate-700">Incluído em</dt><dd>{formatUpdatedAt(audio.created_at)}</dd></div>
         <div><dt className="font-bold text-slate-700">Publicado em</dt><dd>{formatPublicationDate(audio.publicado_em)}</dd></div>
-        <div><dt className="font-bold text-slate-700">Critério automático</dt><dd>Alteração registrada no bloco após a inclusão do áudio.</dd></div>
+        <div><dt className="font-bold text-slate-700">Critério automático</dt><dd>Alteração de conteúdo jurídico registrada no bloco coberto, após inclusão ou revisão do áudio.</dd></div>
+        {law.ultima_alteracao_referencia ? <div><dt className="font-bold text-slate-700">Última alteração da lei (informativa)</dt><dd>{law.ultima_alteracao_referencia} ({formatPublicationDate(law.ultima_alteracao_data)})</dd><dd>Não implica alteração nesta faixa.</dd></div> : null}
       </dl>
       <label className="grid gap-1 text-sm font-bold">Motivo ou observação (opcional)<textarea name="reason" maxLength={2000} defaultValue={audio.situacao_atualizacao_motivo ?? ""} placeholder={markingOutdated ? "Ex.: alteração ainda não gravada nesta faixa." : "Ex.: áudio revisado conforme a alteração indicada."} /></label>
       <div className="flex flex-wrap gap-2">
@@ -719,7 +713,7 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
       .toLocaleLowerCase("pt-BR")
       .includes(lawSearch.toLocaleLowerCase("pt-BR")),
   );
-  const selectedTracks = useMemo(
+  const lawTracks = useMemo(
     () => selectedLaw ? tracksForLaw(audios, selectedLaw.id) : [],
     [audios, selectedLaw],
   );
@@ -731,11 +725,16 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
     if (!selectedLaw) return null;
     const lawStructures = structuresForLaw(structures, selectedLaw.id).map((structure) => ({ id: structure.id, parentId: structure.parent_id, ordem: structure.ordem, name: structure.nome }));
     const tracks = attachConfirmedLegiscastAudioCoverage(
-      selectedTracks.map((audio) => ({ id: audio.id, structureId: audio.structure_id, active: audio.ativo })),
+      lawTracks.map((audio) => ({ id: audio.id, structureId: audio.structure_id, active: audio.ativo })),
       coverages.filter((coverage) => coverage.lei_id === selectedLaw.id).map((coverage) => ({ audioId: coverage.audio_id, structureId: coverage.structure_id })),
     );
-    return resolveLegiscastStudyUnits({ structures: lawStructures, tracks, notApplicableStructureIds: structuresForLaw(structures, selectedLaw.id).filter((structure) => structure.audio_not_applicable).map((structure) => structure.id) });
-  }, [coverages, selectedLaw, selectedTracks, structures]);
+    const changes = latestBlockChangesByTrack(selectedLaw.id, lawStructures, tracks, blockChanges);
+    const plan = resolveLegiscastStudyUnits({ structures: lawStructures, tracks, notApplicableStructureIds: structuresForLaw(structures, selectedLaw.id).filter((structure) => structure.audio_not_applicable).map((structure) => structure.id) });
+    return { ...plan, changes };
+  }, [coverages, selectedLaw, lawTracks, structures, blockChanges]);
+  const selectedTracks = useMemo(() => lawTracks.map(audio => ({
+    ...audio, ...selectedStudyPlan?.changes.get(audio.id),
+  })), [lawTracks, selectedStudyPlan]);
   const coverageConflictsByStructure = useMemo(() => new Map((selectedStudyPlan?.conflicts ?? []).map((conflict) => [conflict.structureId, conflict])), [selectedStudyPlan]);
   const duplicateConflictsForLaw = useMemo(
     () => selectedLaw ? duplicateConflicts.filter((conflict) => conflict.leiId === selectedLaw.id && (!scopeIds || scopeIds.has(conflict.structureId))) : [],
@@ -751,8 +750,8 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
   const selectedCoverage = useMemo(() => {
     if (!selectedLaw) return null;
     const filteredIds = structureFilter === "duplicates" ? new Set(duplicateConflictsByStructure.keys()) : scopeIds;
-    return legiscastCoverageForLaw(structures, audios, coverages, blockChanges, selectedLaw, filteredIds);
-  }, [audios, blockChanges, coverages, selectedLaw, structures, scopeIds, structureFilter, duplicateConflictsByStructure]);
+    return legiscastCoverageForLaw(structures, selectedTracks, coverages, selectedLaw, filteredIds);
+  }, [selectedTracks, coverages, selectedLaw, structures, scopeIds, structureFilter, duplicateConflictsByStructure]);
   const selectedAudioDuration = useMemo(() => summarizeLegiscastAudioDuration(selectedCoverage?.tracks ?? []), [selectedCoverage]);
   const visibleStructureOptions = useMemo(() => {
     if (!selectedLaw) return [];
@@ -928,7 +927,8 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
                   <strong>{selectedCoverage.withAudio} com áudio · {selectedCoverage.notApplicable} não se aplica</strong>
                 </div>
               </div>
-              <div className="flex h-3 overflow-hidden rounded-full bg-slate-200" aria-label={`${selectedCoverage.withAudio + selectedCoverage.notApplicable} cobertos, ${selectedCoverage.missing} sem áudio e ${selectedCoverage.outdated} desatualizados`}><CoverageBar value={selectedCoverage.withAudio + selectedCoverage.notApplicable} total={selectedCoverage.total} tone="emerald" /><CoverageBar value={selectedCoverage.missing} total={selectedCoverage.total} tone="amber" /><CoverageBar value={selectedCoverage.outdated} total={selectedCoverage.total} tone="red" /></div>
+              <div className="flex h-3 overflow-hidden rounded-full bg-slate-200" aria-label={`${selectedCoverage.withAudio + selectedCoverage.notApplicable} cobertos, ${selectedCoverage.missing} sem áudio e ${selectedCoverage.outdated} desatualizados${selectedCoverage.check ? ` e ${selectedCoverage.check} para conferir` : ""}`}><CoverageBar value={selectedCoverage.withAudio + selectedCoverage.notApplicable} total={selectedCoverage.total} tone="emerald" /><CoverageBar value={selectedCoverage.missing} total={selectedCoverage.total} tone="amber" /><CoverageBar value={selectedCoverage.outdated} total={selectedCoverage.total} tone="red" /><CoverageBar value={selectedCoverage.check} total={selectedCoverage.total} tone="blue" /></div>
+              {selectedCoverage.check ? <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900"><strong>Conferir · {selectedCoverage.check} bloco(s)</strong> — A data de cadastro de um dispositivo não comprova alteração jurídica. Confira os dispositivos antes de confirmar a revisão ou marcar o áudio como desatualizado.</p> : null}
               <div className="grid gap-2 text-sm sm:grid-cols-3"><span className="rounded-lg bg-emerald-100 px-3 py-2 font-bold text-emerald-800">Cobertura · {selectedCoverage.total ? Math.round(((selectedCoverage.withAudio + selectedCoverage.notApplicable) / selectedCoverage.total) * 100) : 0}% · {selectedCoverage.withAudio + selectedCoverage.notApplicable}</span><span className="rounded-lg bg-amber-100 px-3 py-2 font-bold text-amber-800">Faltam · {selectedCoverage.total ? Math.round((selectedCoverage.missing / selectedCoverage.total) * 100) : 0}% · {selectedCoverage.missing}</span><span className="rounded-lg bg-red-100 px-3 py-2 font-bold text-red-800">Desatualizados · {selectedCoverage.total ? Math.round((selectedCoverage.outdated / selectedCoverage.total) * 100) : 0}% · {selectedCoverage.outdated}</span></div>
             </section> : null}
             {duplicateConflictsForLaw.length ? <section className="grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4" role="alert" aria-label="Avisos de duplicidade de áudio">
@@ -969,9 +969,8 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
                 const resolvedCoverage = resolvedTracksCoveringStructure(selectedTracks, coverages, structuresForLaw(structures, selectedLaw.id), structure.id);
                 const tracks = resolvedCoverage.tracks;
                 const coverageSourceName = resolvedCoverage.sourceStructureId === null ? null : structures.find((candidate) => candidate.id === resolvedCoverage.sourceStructureId)?.nome ?? "estrutura superior";
-                const structureBlockChange = latestBlockChange(blockChanges, selectedLaw.id, [structure.id]);
-                const audioStatus = audioStatusForTracks(tracks, structureBlockChange);
-                const coveredByChildren = audioStatus === "none" && coveredByChildStructures(structure.id, structuresForLaw(structures, selectedLaw.id), selectedTracks, coverages, blockChanges, selectedLaw.id);
+                const audioStatus = audioStatusForTracks(tracks);
+                const coveredByChildren = audioStatus === "none" && coveredByChildStructures(structure.id, structuresForLaw(structures, selectedLaw.id), selectedTracks, coverages);
                 const indirectlyCovered = audioStatus === "current" && resolvedCoverage.inherited || coveredByChildren;
                 const groupId = `structure:${structure.id}`;
                 const conflicts = duplicateConflictsByStructure.get(structure.id) ?? [];
@@ -990,7 +989,7 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
                         </h5>
                         <div className="mt-2 flex flex-wrap gap-2 text-xs font-bold">
                           <span className={indirectlyCovered ? "rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-emerald-800" : audioStatus === "current" ? "rounded-full bg-emerald-100 px-2 py-1 text-emerald-800" : audioStatus === "outdated" ? "rounded-full bg-red-100 px-2 py-1 text-red-800" : structure.audio_not_applicable ? "rounded-full bg-slate-200 px-2 py-1 text-slate-600" : "rounded-full bg-amber-100 px-2 py-1 text-amber-800"}>
-                            {coveredByChildren ? "🎧 Coberto pelos blocos filhos" : audioStatus === "current" ? `🎧 ${tracks.length} ${tracks.length === 1 ? "áudio" : "áudios"} · ${resolvedCoverage.inherited ? `Coberto por ${coverageSourceName}` : "Com áudio"}` : audioStatus === "outdated" ? `⚠ ${tracks.length} ${tracks.length === 1 ? "áudio" : "áudios"} · Desatualizado` : structure.audio_not_applicable ? "Áudio não se aplica" : "Sem áudio"}
+                            {coveredByChildren ? "🎧 Coberto pelos blocos filhos" : audioStatus === "current" ? `🎧 ${tracks.length} ${tracks.length === 1 ? "áudio" : "áudios"} · ${resolvedCoverage.inherited ? `Coberto por ${coverageSourceName}` : "Com áudio"}` : audioStatus === "check" ? "Conferir cadastro" : audioStatus === "outdated" ? `⚠ ${tracks.length} ${tracks.length === 1 ? "áudio" : "áudios"} · Desatualizado` : structure.audio_not_applicable ? "Áudio não se aplica" : "Sem áudio"}
                           </span>
                           {directConflict ? <span className="rounded-full bg-amber-200 px-2 py-1 text-amber-950">⚠ {directConflict.audioIds.length} áudios diretos</span> : null}
                           {coverageConflict ? <span className="rounded-full bg-orange-200 px-2 py-1 text-orange-950">⚠ Sobreposição editorial · {coverageConflict.audioIds.length} áudios</span> : null}
@@ -998,7 +997,7 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
                         {directConflict ? <p className="mt-2 text-xs font-bold text-amber-900">⚠ Possível duplicidade: esta estrutura possui {directConflict.audioIds.length} áudios ativos vinculados.</p> : null}
                         {tracks.length ? <span className="mt-2 block text-xs font-bold text-blue-700">{resolvedCoverage.inherited ? `Coberto pelo áudio de ${coverageSourceName}` : expandedAudioGroup === groupId ? "Ocultar áudio" : tracks.length === 1 ? "Ver áudio" : `Ver ${tracks.length} áudios`}</span> : null}
                       </button>
-                      {audioStatus === "current" || coveredByChildren ? <span className="flex items-center gap-2 text-xs font-bold text-emerald-800" role="status"><span aria-hidden="true">✓</span> {indirectlyCovered ? "Coberto" : "Com áudio"}</span> : audioStatus === "outdated" ? <span className="flex items-center gap-2 text-xs font-bold text-red-800" role="status"><span aria-hidden="true">⚠</span> Áudio desatualizado</span> : <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                      {audioStatus === "current" || coveredByChildren ? <span className="flex items-center gap-2 text-xs font-bold text-emerald-800" role="status"><span aria-hidden="true">✓</span> {indirectlyCovered ? "Coberto" : "Com áudio"}</span> : audioStatus === "check" ? <span role="status" className="text-xs font-bold text-blue-800">Conferir dispositivos</span> : audioStatus === "outdated" ? <span className="flex items-center gap-2 text-xs font-bold text-red-800" role="status"><span aria-hidden="true">⚠</span> Áudio desatualizado</span> : <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
                         <input
                           type="checkbox"
                           checked={structure.audio_not_applicable}
@@ -1010,8 +1009,8 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
                     </div>
                     {expandedAudioGroup === groupId ? <div id={`legiscast-${structure.id}`} className="grid gap-2">
                     {tracks.map((audio) => {
-                      const blockChangedAt = audioBlockChange(audio, coverages, blockChanges);
-                      const freshness = legiscastTrackFreshness(audio, blockChangedAt);
+                      const changeLabel = audioBlockChange(audio);
+                      const freshness = legiscastTrackFreshness(audio);
                       const manualLabel = manualFreshnessLabel(audio);
                       return <article
                         key={audio.id}
@@ -1033,10 +1032,10 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
                             {formatPublicationDate(audio.publicado_em)} · atualizado em{" "}
                             {formatUpdatedAt(audio.updated_at)}
                           </p>
-                          <p className={freshness === "outdated" ? "mt-1 text-xs font-bold text-red-700" : freshness === "inactive" ? "mt-1 text-xs font-bold text-slate-600" : "mt-1 text-xs font-bold text-emerald-700"}>
-                            {freshness === "outdated" ? "⚠ Áudio desatualizado" : freshness === "inactive" ? "Áudio inativo" : "✓ Áudio atual"}
+                          <p className={freshness === "check" ? "mt-1 text-xs font-bold text-blue-800" : freshness === "outdated" ? "mt-1 text-xs font-bold text-red-700" : freshness === "inactive" ? "mt-1 text-xs font-bold text-slate-600" : "mt-1 text-xs font-bold text-emerald-700"}>
+                            {freshness === "check" ? "Conferir dispositivos" : freshness === "outdated" ? "⚠ Áudio desatualizado" : freshness === "inactive" ? "Áudio inativo" : "✓ Áudio atual"}
                             {manualLabel ? ` · ${manualLabel}` : ""}
-                            {blockChangedAt ? ` · bloco alterado em ${formatUpdatedAt(blockChangedAt)}` : ""}
+                            {changeLabel}
                           </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -1097,10 +1096,11 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
                             type="button"
                             className="admin-button"
                             disabled={actionId === `freshness:${audio.id}`}
-                            onClick={() => openFreshness(audio, freshness === "outdated" ? "mark_current" : "mark_outdated")}
+                            onClick={() => openFreshness(audio, freshness === "outdated" || freshness === "check" ? "mark_current" : "mark_outdated")}
                           >
-                            {freshness === "outdated" ? "Confirmar revisão" : "Marcar desatualizado"}
+                            {freshness === "outdated" || freshness === "check" ? "Confirmar revisão" : "Marcar desatualizado"}
                           </button>
+                          {freshness === "check" ? <button type="button" className="admin-button secondary" disabled={actionId === `freshness:${audio.id}`} onClick={() => openFreshness(audio, "mark_outdated")}>Marcar desatualizado</button> : null}
                           <button
                             type="button"
                             className="admin-button"
@@ -1145,8 +1145,8 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
                 {expandedAudioGroup === "law-root" ? <div id="legiscast-law-root" className="grid gap-2">{selectedTracks
                   .filter((audio) => audio.structure_id === null)
                   .map((audio) => {
-                    const blockChangedAt = audioBlockChange(audio, coverages, blockChanges);
-                    const freshness = legiscastTrackFreshness(audio, blockChangedAt);
+                    const changeLabel = audioBlockChange(audio);
+                    const freshness = legiscastTrackFreshness(audio);
                     const manualLabel = manualFreshnessLabel(audio);
                     return <article
                       key={audio.id}
@@ -1161,7 +1161,7 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
                         {formatSize(audio.final_size_bytes)} ·{" "}
                         {audio.ativo ? "Ativo" : "Inativo"} · incluído em {formatUpdatedAt(audio.created_at)} · publicado em {formatPublicationDate(audio.publicado_em)}
                       </p>
-                      <p className={freshness === "outdated" ? "mt-1 text-xs font-bold text-red-700" : freshness === "inactive" ? "mt-1 text-xs font-bold text-slate-600" : "mt-1 text-xs font-bold text-emerald-700"}>{freshness === "outdated" ? "⚠ Áudio desatualizado" : freshness === "inactive" ? "Áudio inativo" : "✓ Áudio atual"}{manualLabel ? ` · ${manualLabel}` : ""}{blockChangedAt ? ` · bloco alterado em ${formatUpdatedAt(blockChangedAt)}` : ""}</p>
+                      <p className={freshness === "check" ? "mt-1 text-xs font-bold text-blue-800" : freshness === "outdated" ? "mt-1 text-xs font-bold text-red-700" : freshness === "inactive" ? "mt-1 text-xs font-bold text-slate-600" : "mt-1 text-xs font-bold text-emerald-700"}>{freshness === "check" ? "Conferir dispositivos" : freshness === "outdated" ? "⚠ Áudio desatualizado" : freshness === "inactive" ? "Áudio inativo" : "✓ Áudio atual"}{manualLabel ? ` · ${manualLabel}` : ""}{changeLabel}</p>
                       <div className="mt-2 flex flex-wrap gap-2">
                         <button
                           type="button"
@@ -1218,10 +1218,11 @@ export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: {
                           type="button"
                           className="admin-button"
                           disabled={actionId === `freshness:${audio.id}`}
-                          onClick={() => openFreshness(audio, freshness === "outdated" ? "mark_current" : "mark_outdated")}
+                          onClick={() => openFreshness(audio, freshness === "outdated" || freshness === "check" ? "mark_current" : "mark_outdated")}
                         >
-                          {freshness === "outdated" ? "Confirmar revisão" : "Marcar desatualizado"}
+                          {freshness === "outdated" || freshness === "check" ? "Confirmar revisão" : "Marcar desatualizado"}
                         </button>
+                          {freshness === "check" ? <button type="button" className="admin-button secondary" disabled={actionId === `freshness:${audio.id}`} onClick={() => openFreshness(audio, "mark_outdated")}>Marcar desatualizado</button> : null}
                         <button
                           type="button"
                           className="admin-button"

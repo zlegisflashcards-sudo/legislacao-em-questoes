@@ -48,6 +48,7 @@ export function resolveLegiscastTrackForStructure(input: {
   tracks: readonly LegiscastCoverageTrack[];
   /** A faixa do nó-pai também cobre seus filhos, salvo uma faixa específica. */
   structures?: readonly LegiscastCoverageStructure[];
+  inheritEditorialCoverage?: boolean;
 }): LegiscastTrackResolution {
   if (input.structureId === null) {
     const general = input.tracks.filter((track) => track.active && track.structureId === null);
@@ -68,7 +69,8 @@ export function resolveLegiscastTrackForStructure(input: {
   const visited = new Set<number>([structureId]);
   for (let parentId = byId.get(structureId)?.parentId ?? null; parentId !== null && !visited.has(parentId); parentId = byId.get(parentId)?.parentId ?? null) {
     visited.add(parentId);
-    const parentTracks = input.tracks.filter((track) => track.active && track.structureId === parentId);
+    const parentTracks = input.tracks.filter((track) => track.active && (track.structureId === parentId ||
+      (input.inheritEditorialCoverage && track.structureId !== null && track.coveredStructureIds?.includes(parentId))));
     if (parentTracks.length === 1) return { track: parentTracks[0], source: "ancestor", coveredByStructureId: parentId };
     if (parentTracks.length > 1) return { pending: "ambiguous", source: "direct", trackIds: parentTracks.map((track) => track.id).sort() };
   }

@@ -111,7 +111,10 @@ describe("base legislativa persistente", () => {
   it("registra alteração de conteúdo para atualizar o estado editorial do áudio", () => {
     const source = readFileSync("lib/admin-legislative-references.ts", "utf8");
     const migration = readFileSync("supabase/migrations/20261118223915_add_legislative_reference_change_timestamp.sql", "utf8");
-    expect(source).toContain("const legislationChanged");
+    expect(source).toContain("const legislationChanged = hasLegiscastLegalTextChange");
+    expect(source).toContain("input.editorialOnly === true");
+    expect(readFileSync("app/admin/artigos/reference-actions.ts", "utf8")).toContain('editorialOnly: value(formData, "editorial_only") === "1"');
+    expect(readFileSync("app/admin/artigos/[slug]/[ordem]/page.tsx", "utf8")).toContain('name="editorial_only"');
     expect(source).toContain("legislacao_atualizada_em");
     expect(source).toContain("Alterações de identificação, situação ou metadados não mudam essa data");
     expect(migration).toContain("add column if not exists legislacao_atualizada_em timestamptz");

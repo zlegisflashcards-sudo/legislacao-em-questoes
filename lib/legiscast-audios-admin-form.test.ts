@@ -19,7 +19,7 @@ describe("formulário Admin LegisCast", () => {
   });
 
   it("implementa seleção pesquisável e acessível por teclado", () => {
-    for (const expected of ['role="combobox"', 'role="listbox"', 'aria-expanded={open}', 'aria-label="Limpar lei selecionada"']) expect(lawSearchSelect).toContain(expected);
+    for (const expected of ['role="combobox"', 'role="listbox"', 'aria-expanded={open}', 'clearLabel = "Limpar lei selecionada"', 'aria-label={clearLabel}']) expect(lawSearchSelect).toContain(expected);
     expect(client).toContain("<LawSearchSelect");
   });
 
