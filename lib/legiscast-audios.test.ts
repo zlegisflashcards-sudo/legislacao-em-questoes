@@ -184,7 +184,7 @@ describe("LegisCast em áudio", () => {
     expect(adminClient).toContain("structure.audio_not_applicable");
     expect(adminClient).toContain("Sem áudio");
     expect(adminClient).toContain("Com áudio");
-    expect(adminClient).toContain('audioStatus === "current" ? <span');
+    expect(adminClient).toContain('checked={structure.audio_not_applicable}');
   });
 
   it("resume a cobertura por áudio, não aplicável e pendência em cada lei", () => {

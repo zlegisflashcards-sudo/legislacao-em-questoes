@@ -16,6 +16,8 @@ import {
 } from "@/lib/legiscast-audio-freshness";
 import { resolveLegiscastStudyUnits } from "@/lib/legiscast-study-units-core";
 import { LawSearchSelect } from "@/components/law-search-select";
+import { descendantsForScope } from "@/lib/law-question-scope-resolution";
+import { structureForLegiscastScope } from "@/lib/legiscast-scope";
 
 export type LegiscastAdminLaw = { id: number; slug: string; titulo: string; houve_alteracao_legislativa?: boolean; ultima_alteracao_referencia?: string | null; ultima_alteracao_data?: string | null };
 type Law = LegiscastAdminLaw;
@@ -76,6 +78,7 @@ type Job = {
   leis?: { titulo?: string } | null;
 };
 type LegiscastCoverage = {
+  tracks: Audio[];
   total: number;
   withAudio: number;
   notApplicable: number;
@@ -237,19 +240,20 @@ function coveredByChildStructures(structureId: number, structures: Structure[], 
     return coveredByChildStructures(child.id, structures, tracks, coverages, changes, lawId);
   });
 }
-function legiscastCoverageForLaw(structures: Structure[], audios: Audio[], coverages: Coverage[], changes: BlockChange[], law: Law): LegiscastCoverage {
+function legiscastCoverageForLaw(structures: Structure[], audios: Audio[], coverages: Coverage[], changes: BlockChange[], law: Law, scopeIds: Set<number> | null): LegiscastCoverage {
   const lawStructures = structuresForLaw(structures, law.id);
   const lawTracks = tracksForLaw(audios, law.id);
   // A própria lei é a raiz da organização. Quando ela ainda não possui
   // estruturas filhas, uma faixa vinculada diretamente à lei cobre esse único
   // nível — não deve resultar em 0% de cobertura.
-  if (!lawStructures.length) {
+  if (!lawStructures.length && !scopeIds) {
     const status = audioStatusForTracks(
       lawTracks.filter((audio) => audio.structure_id === null),
       latestBlockChange(changes, law.id, [null]),
     );
     return {
       total: 1,
+      tracks: lawTracks,
       withAudio: status === "current" ? 1 : 0,
       notApplicable: 0,
       outdated: status === "outdated" ? 1 : 0,
@@ -259,8 +263,11 @@ function legiscastCoverageForLaw(structures: Structure[], audios: Audio[], cover
   let withAudio = 0;
   let notApplicable = 0;
   let outdated = 0;
-  lawStructures.forEach((structure) => {
+  const trackIds = new Set<string>();
+  const blocks = scopeIds ? lawStructures.filter((structure) => scopeIds.has(structure.id)) : lawStructures;
+  blocks.forEach((structure) => {
     const coverage = resolvedTracksCoveringStructure(lawTracks, coverages, lawStructures, structure.id);
+    coverage.tracks.forEach((track) => trackIds.add(track.id));
     const status = audioStatusForTracks(coverage.tracks, latestBlockChange(changes, law.id, [structure.id]));
     const coveredByChildren = status === "none" &&
       coveredByChildStructures(structure.id, lawStructures, lawTracks, coverages, changes, law.id);
@@ -268,7 +275,7 @@ function legiscastCoverageForLaw(structures: Structure[], audios: Audio[], cover
     else if (status === "outdated") outdated += 1;
     else if (structure.audio_not_applicable) notApplicable += 1;
   });
-  return { total: lawStructures.length, withAudio, notApplicable, outdated, missing: lawStructures.length - withAudio - notApplicable - outdated };
+  return { total: blocks.length, tracks: scopeIds ? lawTracks.filter((track) => trackIds.has(track.id)) : lawTracks, withAudio, notApplicable, outdated, missing: blocks.length - withAudio - notApplicable - outdated };
 }
 function CoverageBar({ value, total, tone }: { value: number; total: number; tone: "emerald" | "amber" | "red" }) {
   return <span className={`h-full ${tone === "emerald" ? "bg-emerald-500" : tone === "red" ? "bg-red-500" : "bg-amber-400"}`} style={{ width: `${total ? (value / total) * 100 : 0}%` }} />;
@@ -387,7 +394,10 @@ function FreshnessConfirmation({
   </div>;
 }
 
-export function LegiscastAudiosAdmin({ lawContext = null }: { lawContext?: LegiscastAdminLaw | null } = {}) {
+type ScopeFilter = { id: string; nome: string; nome_exibicao: string | null; structure_ids: number[] };
+
+export function LegiscastAudiosAdmin({ lawContext = null, scopeFilters = [] }: { lawContext?: LegiscastAdminLaw | null; scopeFilters?: ScopeFilter[] } = {}) {
+  const [scopeId, setScopeId] = useState("");
   const [laws, setLaws] = useState<Law[]>(lawContext ? [lawContext] : []);
   const [audios, setAudios] = useState<Audio[]>([]);
   const [coverages, setCoverages] = useState<Coverage[]>([]);
@@ -713,12 +723,10 @@ export function LegiscastAudiosAdmin({ lawContext = null }: { lawContext?: Legis
     () => selectedLaw ? tracksForLaw(audios, selectedLaw.id) : [],
     [audios, selectedLaw],
   );
-  const selectedAudioDuration = useMemo(() => summarizeLegiscastAudioDuration(selectedTracks), [selectedTracks]);
+
   const coverageForAudio = (audioId: string) => coverages.filter((coverage) => coverage.audio_id === audioId);
-  const selectedCoverage = useMemo(
-    () => selectedLaw ? legiscastCoverageForLaw(structures, audios, coverages, blockChanges, selectedLaw) : null,
-    [audios, blockChanges, coverages, selectedLaw, structures],
-  );
+  const scope = scopeFilters.find((item) => item.id === scopeId);
+  const scopeIds = useMemo(() => scope ? new Set(descendantsForScope(structures, scope.structure_ids)) : null, [scope, structures]);
   const selectedStudyPlan = useMemo(() => {
     if (!selectedLaw) return null;
     const lawStructures = structuresForLaw(structures, selectedLaw.id).map((structure) => ({ id: structure.id, parentId: structure.parent_id, ordem: structure.ordem, name: structure.nome }));
@@ -730,8 +738,8 @@ export function LegiscastAudiosAdmin({ lawContext = null }: { lawContext?: Legis
   }, [coverages, selectedLaw, selectedTracks, structures]);
   const coverageConflictsByStructure = useMemo(() => new Map((selectedStudyPlan?.conflicts ?? []).map((conflict) => [conflict.structureId, conflict])), [selectedStudyPlan]);
   const duplicateConflictsForLaw = useMemo(
-    () => selectedLaw ? duplicateConflicts.filter((conflict) => conflict.leiId === selectedLaw.id) : [],
-    [duplicateConflicts, selectedLaw],
+    () => selectedLaw ? duplicateConflicts.filter((conflict) => conflict.leiId === selectedLaw.id && (!scopeIds || scopeIds.has(conflict.structureId))) : [],
+    [duplicateConflicts, selectedLaw, scopeIds],
   );
   const duplicateConflictsByStructure = useMemo(() => {
     const conflicts = new Map<number, DuplicateConflict[]>();
@@ -740,12 +748,19 @@ export function LegiscastAudiosAdmin({ lawContext = null }: { lawContext?: Legis
     }
     return conflicts;
   }, [duplicateConflictsForLaw]);
-  const visibleStructureOptions = useMemo(
-    () => selectedLaw
-      ? structureOptions(structures, selectedLaw.id).filter(({ structure }) => structureFilter === "all" || duplicateConflictsByStructure.has(structure.id))
-      : [],
-    [duplicateConflictsByStructure, selectedLaw, structureFilter, structures],
-  );
+  const selectedCoverage = useMemo(() => {
+    if (!selectedLaw) return null;
+    const filteredIds = structureFilter === "duplicates" ? new Set(duplicateConflictsByStructure.keys()) : scopeIds;
+    return legiscastCoverageForLaw(structures, audios, coverages, blockChanges, selectedLaw, filteredIds);
+  }, [audios, blockChanges, coverages, selectedLaw, structures, scopeIds, structureFilter, duplicateConflictsByStructure]);
+  const selectedAudioDuration = useMemo(() => summarizeLegiscastAudioDuration(selectedCoverage?.tracks ?? []), [selectedCoverage]);
+  const visibleStructureOptions = useMemo(() => {
+    if (!selectedLaw) return [];
+    const visible = structureForLegiscastScope(structures, scopeIds ? [...scopeIds] : null);
+    return structureOptions(visible, selectedLaw.id).filter(({ structure }) =>
+      structureFilter === "all" || duplicateConflictsByStructure.has(structure.id),
+    );
+  }, [duplicateConflictsByStructure, selectedLaw, structureFilter, structures, scopeIds]);
   const toggleAudioGroup = (groupId: string) => {
     setExpandedAudioGroup((current) => current === groupId ? null : groupId);
     setPreviewAudioId(null);
@@ -878,14 +893,32 @@ export function LegiscastAudiosAdmin({ lawContext = null }: { lawContext?: Legis
             <div>
               <h4 className="text-lg font-black">{selectedLaw.titulo}</h4>
               <p className="text-sm text-slate-600">
-                {selectedTracks.length} faixas
+                {selectedCoverage?.tracks.length} {selectedCoverage?.tracks.length === 1 ? "faixa" : "faixas"}
               </p>
             </div>
-            {selectedCoverage ? <section className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4" aria-label="Cobertura do LegisCast">
+            <label className="grid min-w-0 gap-2 text-sm font-bold text-slate-700">
+              <span>Recorte</span>
+              <select className="min-h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 font-normal text-slate-900" value={scopeId} onChange={(event) => {
+                setScopeId(event.target.value);
+                setExpandedAudioGroup(null);
+                setPreviewAudioId(null);
+                setPreviewUrl("");
+              }}>
+                <option value="">Lei completa</option>
+                {scopeFilters.map((item) => <option key={item.id} value={item.id}>{item.nome_exibicao || item.nome}</option>)}
+              </select>
+            </label>
+            {selectedCoverage ? <section className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4" aria-label="Cobertura do LegisCast" aria-live="polite">
+              {scope || structureFilter === "duplicates" ? (
+                <p className="text-sm font-bold text-blue-800">
+                  {scope ? scope.nome_exibicao || scope.nome : "Lei completa"}
+                  {structureFilter === "duplicates" ? " · Com duplicidade" : null}
+                </p>
+              ) : null}
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
                   <h5 className="font-black text-slate-800">Cobertura do LegisCast · {selectedCoverage.total ? Math.round(((selectedCoverage.withAudio + selectedCoverage.notApplicable) / selectedCoverage.total) * 100) : 0}%</h5>
-                  <p className="text-sm text-slate-600">{selectedCoverage.withAudio + selectedCoverage.notApplicable} de {selectedCoverage.total} blocos cobertos por áudio ou dispensa.</p>
+                  <p className="text-sm text-slate-600">{selectedCoverage.withAudio + selectedCoverage.notApplicable} de {selectedCoverage.total} {selectedCoverage.total === 1 ? "bloco coberto por áudio ou dispensa" : "blocos cobertos por áudio ou dispensa"}.</p>
                 </div>
                 <div className="grid gap-1 text-sm text-slate-600 sm:text-right">
                   <strong data-testid="legiscast-total-duration" className="text-slate-800">
@@ -925,8 +958,14 @@ export function LegiscastAudiosAdmin({ lawContext = null }: { lawContext?: Legis
               </details>
             </section> : null}
             <label className="grid w-fit gap-1 text-sm font-bold text-slate-700">Filtrar estruturas<select value={structureFilter} onChange={(event) => setStructureFilter(event.target.value === "duplicates" ? "duplicates" : "all")}><option value="all">Todos</option><option value="duplicates">Com duplicidade</option></select><small className="font-normal text-slate-500">Inclui sobreposições editoriais explícitas.</small></label>
+            {!visibleStructureOptions.length && (scope || structureFilter === "duplicates") ? (
+              <p className="text-sm text-slate-600">{structureFilter === "duplicates" ? "Nenhuma estrutura com duplicidade para os filtros selecionados." : "Nenhuma estrutura neste recorte."}</p>
+            ) : null}
             {visibleStructureOptions.map(
               ({ structure, depth }) => {
+                if (scopeIds && !scopeIds.has(structure.id)) {
+                  return <p key={structure.id} className="text-sm font-bold text-slate-500" style={{ marginLeft: `${depth * 12}px` }}>{structure.tipo}: {structure.nome}</p>;
+                }
                 const resolvedCoverage = resolvedTracksCoveringStructure(selectedTracks, coverages, structuresForLaw(structures, selectedLaw.id), structure.id);
                 const tracks = resolvedCoverage.tracks;
                 const coverageSourceName = resolvedCoverage.sourceStructureId === null ? null : structures.find((candidate) => candidate.id === resolvedCoverage.sourceStructureId)?.nome ?? "estrutura superior";
@@ -1096,7 +1135,7 @@ export function LegiscastAudiosAdmin({ lawContext = null }: { lawContext?: Legis
                 );
               },
             )}
-            {selectedTracks.filter((audio) => audio.structure_id === null)
+            {!scope && structureFilter === "all" && selectedTracks.filter((audio) => audio.structure_id === null)
               .length ? (
               <div className="grid gap-2">
                 <button type="button" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-left" aria-expanded={expandedAudioGroup === "law-root"} aria-controls="legiscast-law-root" onClick={() => toggleAudioGroup("law-root")}>
