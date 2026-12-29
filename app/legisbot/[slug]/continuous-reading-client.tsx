@@ -873,7 +873,7 @@ export default function ContinuousReadingClient({ slug, title, lawTitle = title,
                     <button type="button" className={styles.audioSwitch} onClick={() => setPlayingAudio(suggestedAudio)}>Usar áudio desta unidade</button>
                   </> : null}
                 </div>
-                <LegiscastAudioTransport track={playingAudio ?? suggestedAudio!} compact hideTitle onStart={(track) => setPlayingAudio((current) => current ?? track)} />
+                <LegiscastAudioTransport track={playingAudio ?? suggestedAudio!} lawSlug={slug} lawTitle={lawTitle ?? title} compact hideTitle onStart={(track) => setPlayingAudio((current) => current ?? track)} />
               </> : suggestedAudioStatus === "loading" ? <small>Carregando áudio desta unidade…</small> : suggestedAudioStatus === "ambiguous" ? <small>Áudio requer revisão editorial</small> : null}
             </div>
             <span className={styles.srOnly} aria-live="polite">{recorteId !== null ? "Sem faixa selecionada" : playingAudio ? "Faixa em reprodução" : suggestedAudio ? "Faixa disponível" : "Sem faixa selecionada"}</span>

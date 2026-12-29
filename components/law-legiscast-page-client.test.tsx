@@ -64,9 +64,19 @@ describe("LegisCast separado sem PDF", () => {
     const choices = [...(playlist?.querySelectorAll("button") ?? [])];
     expect(choices.map((button) => button.textContent)).toEqual(["▶ Primeira faixa", "▶ Segunda faixa"]);
     expect(playlist?.textContent).toContain("Título I"); // Metadado de página não cria um botão de PDF.
-    expect(container.textContent).not.toMatch(/PDF|Imprimir/);
+    expect(container.textContent).not.toMatch(/Baixar legislação esquematizada|Imprimir/);
+    expect(container.textContent).toContain("questões comentadas");
+    let report = new URL(container.querySelector('a[href^="mailto:"]')!.getAttribute("href")!);
+    expect(report.searchParams.get("body")).toContain("ID do áudio: primeira");
+    expect(report.searchParams.get("body")).toContain("Lei: Lei de teste");
+    await act(async () => { const audio = container.querySelector("audio")!; audio.currentTime = 25; audio.dispatchEvent(new Event("timeupdate", { bubbles: true })); });
+    report = new URL(container.querySelector('a[href^="mailto:"]')!.getAttribute("href")!);
+    expect(report.searchParams.get("body")).toContain("Minuto aproximado: 0:25");
     await act(async () => choices[1].click());
     expect(container.querySelector("audio")?.getAttribute("src")).toBe(tracks[1].url);
+    report = new URL(container.querySelector('a[href^="mailto:"]')!.getAttribute("href")!);
+    expect(report.searchParams.get("body")).toContain("ID do áudio: segunda");
+    expect(report.searchParams.get("body")).toContain("Minuto aproximado: 0:00");
     expect(play).not.toHaveBeenCalled();
   });
 
