@@ -4,6 +4,7 @@ import { continuousQuestionIdsForReference } from "@/lib/legisbot/continuous-rea
 import { getContinuousReadingModel } from "@/lib/legisbot/continuous-reading-server";
 import { mainLawBySlug, mainStructure } from "@/lib/questions-main-server";
 import { resolveQuestionsForLawScope } from "@/lib/law-question-scopes";
+import { visibleStructureIdsForScope } from "@/lib/law-question-scope-resolution";
 import { authorizeIntegralInteractiveReading } from "@/lib/legisbot/interactive-reading-access";
 
 type RouteContext = {
@@ -37,8 +38,20 @@ export async function GET(
   try {
     const { slug } = await context.params;
 
+    const url = new URL(request.url);
+
+    const structureId = Number(url.searchParams.get("structure_id"));
+    const recorteId = url.searchParams.get("recorte_id");
+    const referenceId = url.searchParams.get("reference_id")?.trim() || null;
+    if (recorteId !== null && !/^[0-9a-f-]{36}$/i.test(recorteId)) {
+      return Response.json({ success: false, message: "Recorte de lei inválido." }, { status: 400, headers: { "Cache-Control": "private, no-store, max-age=0" } });
+    }
+    const authorization = await authorizeLawQuestionScope(request, slug, recorteId);
+    // Uma referência não amplia o direito às questões da lei inteira.
+    // Sem recorte explícito só aceitamos quem tem acesso integral verificado.
+    if (!recorteId) await authorizeIntegralInteractiveReading(request, slug);
     // Autoriza o acesso usando o banco principal.
-    const law = await mainLawBySlug(slug);
+    const law = await mainLawBySlug(slug, recorteId !== null);
 
     if (!law) {
       return Response.json(
@@ -55,18 +68,6 @@ export async function GET(
       );
     }
 
-    const url = new URL(request.url);
-
-    const structureId = Number(url.searchParams.get("structure_id"));
-    const recorteId = url.searchParams.get("recorte_id");
-    const referenceId = url.searchParams.get("reference_id")?.trim() || null;
-    if (recorteId !== null && !/^[0-9a-f-]{36}$/i.test(recorteId)) {
-      return Response.json({ success: false, message: "Recorte de lei inválido." }, { status: 400, headers: { "Cache-Control": "private, no-store, max-age=0" } });
-    }
-    const authorization = await authorizeLawQuestionScope(request, slug, recorteId);
-    // Uma referência não amplia o direito às questões da lei inteira.
-    // Sem recorte explícito só aceitamos quem tem acesso integral verificado.
-    if (!recorteId) await authorizeIntegralInteractiveReading(request, slug);
     let ids: number[] | undefined;
     if (Number.isSafeInteger(structureId) && structureId > 0) {
       ids = await descendantStructureIds(law.id, structureId);
@@ -95,13 +96,18 @@ export async function GET(
     }
     questions = questions.filter((question) => Object.entries(filters).every(([field, value]) => field === "ordem" && referenceId ? true : question[field as keyof typeof question] === value));
 
+    const visibleIds = recorteId ? new Set(visibleStructureIdsForScope(structure, [
+      ...(authorization.structureIds ?? []),
+      ...questions.flatMap((question) => question.structure_id === null ? [] : [question.structure_id]),
+    ])) : null;
+
     return Response.json(
       {
         success: true,
         law,
         recorte: authorization.recorte,
         filters,
-        structure,
+        structure: visibleIds ? structure.filter((node) => visibleIds.has(node.id)) : structure,
         questions,
         total: questions.length,
       },

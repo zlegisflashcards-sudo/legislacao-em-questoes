@@ -6,8 +6,8 @@ const player = readFileSync("components/legis-questoes-study-client.tsx", "utf8"
 
 describe("central de revisão da página da lei", () => {
   it("fica dentro do painel, entre o desempenho e o reset, e usa os contadores da revisão", () => {
-    expect(lawPage).toContain('request(`/api/aluno/estudar/lei/${encodeURIComponent(slug)}/revisao`)');
-    expect(lawPage).toContain('<ReviewHub slug={slug} counts={reviewCounts} />');
+    expect(lawPage).toContain('request(`/api/aluno/estudar/lei/${encodeURIComponent(slug)}/revisao${recorteId ? `?recorte_id=${encodeURIComponent(recorteId)}` : ""}`)');
+    expect(lawPage).toContain('<ReviewHub slug={slug} counts={reviewCounts} recorteId={recorteId} />');
     expect(lawPage).toContain('title: "Caderno de erros"');
     expect(lawPage).toContain('title: "Caderno de favoritos"');
     expect(lawPage).toContain('title: "Caderno de pendências"');
@@ -21,7 +21,7 @@ describe("central de revisão da página da lei", () => {
     expect(lawPage).not.toContain('Revisar erros');
     expect(lawPage).not.toContain('Ver favoritos');
     expect(lawPage).not.toContain('Estudar pendentes');
-    expect(lawPage.indexOf('<ReviewHub slug={slug} counts={reviewCounts} />')).toBeLessThan(lawPage.indexOf('Resetar Estudo Ativo da Lei'));
+    expect(lawPage.indexOf('<ReviewHub slug={slug} counts={reviewCounts} recorteId={recorteId} />')).toBeLessThan(lawPage.indexOf('Resetar Estudo Ativo da Lei'));
   });
 
   it("mantém a revisão no player, sem repetir os atalhos e sem retirar a estrela", () => {

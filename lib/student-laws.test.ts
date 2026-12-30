@@ -157,7 +157,7 @@ describe("fronteira autenticada das leis adquiridas", () => {
     expect(server).toContain("includeStudyContexts ? listLawStudyContextsByLaw(student.id, lawIds)");
     expect(server).toContain("activeQuestionCountsBySlug(laws.map((law) => law.slug))");
     expect(server).toContain("totalFlashcards: questionCounts.get(law.slug) ?? law.totalFlashcards");
-    expect(server).toContain("projectStudentLawContexts(lawsWithCampaign, contextsByLaw)");
+    expect(server).toContain("projectStudentLawContexts(lawsWithCampaign, contextsByLaw, scopeOnlyLawIds)");
     expect(server).not.toContain("quantidade_itens");
   });
 
@@ -256,5 +256,22 @@ describe("interface das leis adquiridas", () => {
     for (const forbidden of ["questões respondidas", "streak atual", "progresso de estudo", "hotmart api", "mercado pago", "SUPABASE_SERVICE_ROLE_KEY"]) {
       expect(client.toLowerCase()).not.toContain(forbidden.toLowerCase());
     }
+  });
+});
+
+describe("biblioteca com lei integral em breve", () => {
+  it("projeta o recorte ativo e esconde a lei integral", () => {
+    const original = parseStudentLawRows([{
+      id: 261, slug: "lomimma", titulo: "Lei Orgânica", ordem: 1, total_flashcards: 200,
+      situacao_atualizacao: "atualizado", houve_alteracao_legislativa: false, tipo_referencia_normativa: "originaria",
+    }]);
+    const contexts = new Map([[261, [{ recorteId: null, nome: "Lei completa", questionCount: 200, availability: "ready" as const },
+      { recorteId: "scope", nome: "GCM Imperatriz", questionCount: 97, availability: "ready" as const },
+      { recorteId: "pending", nome: "Em breve", questionCount: 3, availability: "coming_soon" as const }]]]);
+    const cards = projectStudentLawContexts(original, contexts, new Set([261]));
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({ studyContextId: "scope", studyContextKind: "recorte", totalFlashcards: 97 });
+    expect(cards[0].studyContexts.map(c => c.recorteId)).toEqual(["scope"]);
+    expect(projectStudentLawContexts(original, new Map(), new Set([261]))).toEqual([]);
   });
 });

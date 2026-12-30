@@ -111,9 +111,9 @@ async function carregarProdutoCatalogo(slug: string): Promise<ProdutoCatalogo | 
     const countsBySlug = await activeQuestionCountsBySlug([...lawSlugById.values()]);
     const recorteIds = [...new Set((vinculos.data ?? []).flatMap((vinculo) => typeof vinculo.recorte_id === "string" ? [vinculo.recorte_id] : []))];
     const scopeStatuses = recorteIds.length
-      ? await supabase.from("recortes_leis").select("id,status_publicacao,artigos_filtro").in("id", recorteIds)
+      ? await supabase.from("recortes_leis").select("id,lei_id,ativo,status_publicacao,artigos_filtro").in("id", recorteIds)
       : { data: [], error: null };
-    const soonScopeIds = new Set((scopeStatuses.data ?? []).filter((item) => item.status_publicacao === "em_breve").map((item) => String(item.id)));
+    const readyScopes = new Map((scopeStatuses.data ?? []).filter((item) => item.ativo === true && item.status_publicacao === "ativa").map((item) => [String(item.id), Number(item.lei_id)]));
     const articleFilterByScopeId = new Map((scopeStatuses.data ?? []).map((item) => [String(item.id), item.artigos_filtro]));
     const flashcardsByRecorteId = new Map<string, number>();
     if (recorteIds.length) {
@@ -152,7 +152,7 @@ async function carregarProdutoCatalogo(slug: string): Promise<ProdutoCatalogo | 
         titulo: lei?.titulo || lei?.nome_curto || "Lei não identificada",
         flashcards: recorteId ? flashcardsByRecorteId.get(recorteId) ?? null : countsBySlug.get(lawSlugById.get(leiId) ?? "") ?? 0,
         recorteId,
-        emBreve: lei?.status_publicacao === "em_breve" || (recorteId !== null && soonScopeIds.has(recorteId)),
+        emBreve: lei?.ativo !== true || (recorteId !== null ? readyScopes.get(recorteId) !== leiId || !["ativa", "em_breve"].includes(lei.status_publicacao) : lei.status_publicacao !== "ativa"),
       };
     });
     const totalFlashcards = leis.length

@@ -49,11 +49,14 @@ export async function loadStudentLaws(request: Request): Promise<StudentLaw[]> {
   const laws = parseStudentLawRows(data);
   if (!student?.id || !laws.length) return laws;
   const lawIds = laws.map((law) => law.id);
+  const publication = await db.from("leis").select("id,status_publicacao").in("id", lawIds).eq("ativo", true);
+  if (publication.error) throw new StudentLawsApiError(503, "Não foi possível verificar a publicação das leis.");
+  const scopeOnlyLawIds = new Set(lawIds.filter((id) => !(publication.data ?? []).some((law) => law.id === id && law.status_publicacao === "ativa")));
   const [progressResult, campaignsResult, questionCounts, detailedContexts] = await Promise.all([
     db.from("progresso_leis_alunos").select("lei_id,status_campanha,campanha_ativa_id").eq("aluno_id", student.id).in("lei_id", lawIds),
     db.from("campanhas_leis_alunos").select("id,lei_id,concluida,concluida_em").eq("aluno_id", student.id).in("lei_id", lawIds).eq("abandonada", false).order("concluida_em", { ascending: false }),
     activeQuestionCountsBySlug(laws.map((law) => law.slug)),
-    includeStudyContexts ? listLawStudyContextsByLaw(student.id, lawIds) : Promise.resolve(null),
+    includeStudyContexts ? listLawStudyContextsByLaw(student.id, lawIds) : scopeOnlyLawIds.size ? listLawStudyContextsByLaw(student.id, [...scopeOnlyLawIds]) : Promise.resolve(null),
   ]);
   const { data: progress, error: progressError } = progressResult;
   if (progressError) throw new StudentLawsApiError(503, `Não foi possível carregar o status dos Estudos Ativos da Lei: ${progressError.message}`);
@@ -71,9 +74,9 @@ export async function loadStudentLaws(request: Request): Promise<StudentLaw[]> {
   // A biblioteca usa contagens exatas sem carregar o universo de questões.
   // A resolução detalhada de cada recorte continua somente na página da lei.
   const lawsWithQuestionCounts = laws.map((law) => ({ ...law, totalFlashcards: questionCounts.get(law.slug) ?? law.totalFlashcards }));
-  const contextsByLaw = detailedContexts ?? new Map(lawsWithQuestionCounts.map((law) => [law.id, [{ recorteId: null, nome: "Lei completa", questionCount: law.totalFlashcards, availability: "ready" as const }]]));
+  const contextsByLaw = new Map(lawsWithQuestionCounts.map((law) => [law.id, detailedContexts?.get(law.id) ?? (scopeOnlyLawIds.has(law.id) ? [] : [{ recorteId: null, nome: "Lei completa", questionCount: law.totalFlashcards, availability: "ready" as const }])]));
   const lawsWithCampaign = lawsWithQuestionCounts.map((law) => ({ ...law, campaignStatus: (map.get(law.id)?.status_campanha as StudentLaw["campaignStatus"]) ?? "nao_iniciada", campaignProgress: 0 }));
-  return projectStudentLawContexts(lawsWithCampaign, contextsByLaw).map((law) => {
+  return projectStudentLawContexts(lawsWithCampaign, contextsByLaw, scopeOnlyLawIds).map((law) => {
     const campaignId = referenceCampaignByLaw.get(law.id);
     const answered = campaignId ? answeredByCampaign.get(campaignId) ?? new Set<string>() : new Set<string>();
     const total = law.totalFlashcards;

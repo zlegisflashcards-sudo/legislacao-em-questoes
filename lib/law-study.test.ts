@@ -104,7 +104,8 @@ describe("interface de estudo", () => {
 
   it("não bloqueia a abertura do estudo pelas contagens suplementares", () => {
     expect(client).toContain("const [law, state, structure, availableContexts] = await Promise.all");
-    expect(client).toContain("if (!recorteId) void Promise.all");
+    expect(client).toContain("void Promise.all([");
+    expect(client).toContain("setContextsLoaded(true);");
     expect(client).toContain("/novas-por-bloco");
     expect(client).toContain("/revisao");
   });

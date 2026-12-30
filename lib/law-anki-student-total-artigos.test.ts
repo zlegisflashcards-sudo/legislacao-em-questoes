@@ -21,7 +21,7 @@ const item = { id: "13b4ae1e-8dad-4506-8618-743325103305", structure_id: 7, perg
 describe("TotalArtigos no APKG do aluno", () => {
   it("busca o total junto com os dados oficiais da lei", () => {
     const source = readFileSync("lib/law-study-server.ts", "utf8");
-    expect(source).toContain('houve_alteracao_legislativa,total_artigos").eq("slug", normalizedSlug)');
+    expect(source).toContain('houve_alteracao_legislativa,total_artigos,status_publicacao").eq("slug", normalizedSlug)');
   });
 
   it.each([["cpc", 1072], ["cpp", 811], ["cp", 361], ["cf", 250], ["l9099", 97]] as const)(
