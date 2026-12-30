@@ -44,7 +44,7 @@ export function LawStudyPageClient({ slug, ankiTutorialSettings, publicStudy, em
     const { supabase } = await import("@/lib/supabase");
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
-    if (!token) { window.location.replace(`/conta?modo=login&retorno=${encodeURIComponent(`/estudar/lei/${slug}`)}`); return null; }
+    if (!token) { window.location.replace(`/conta?modo=login&retorno=${encodeURIComponent(window.location.pathname + window.location.search)}`); return null; }
     const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.message || "Não foi possível carregar esta lei.");
@@ -74,9 +74,9 @@ export function LawStudyPageClient({ slug, ankiTutorialSettings, publicStudy, em
         setSourceLaw(found);
         setContexts(Array.isArray(availableContexts?.contexts) ? availableContexts.contexts : []);
         setContextsLoaded(true);
-        if (!recorteId) void Promise.all([
-          request(`/api/aluno/estudar/lei/${encodeURIComponent(slug)}/novas-por-bloco`),
-          request(`/api/aluno/estudar/lei/${encodeURIComponent(slug)}/revisao`),
+        void Promise.all([
+          request(`/api/aluno/estudar/lei/${encodeURIComponent(slug)}/novas-por-bloco${recorteId ? `?recorte_id=${encodeURIComponent(recorteId)}` : ""}`),
+          request(`/api/aluno/estudar/lei/${encodeURIComponent(slug)}/revisao${recorteId ? `?recorte_id=${encodeURIComponent(recorteId)}` : ""}`),
         ]).then(([newQuestions, reviews]) => {
           if (!active) return;
           setNewQuestionsByStructure(newQuestions?.counts && typeof newQuestions.counts === "object" ? newQuestions.counts : {});
@@ -164,7 +164,7 @@ export function LawStudyPageClient({ slug, ankiTutorialSettings, publicStudy, em
       {pdfError ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{pdfError}</p> : null}
       <section className="law-study-toolbar mt-5 grid min-w-0 gap-4 rounded-2xl bg-blue-50 p-4 sm:mt-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:p-5" aria-label="Estudo ativo"><div className="min-w-0"><p className="text-sm font-black uppercase tracking-wide text-[#062a5f]">Estudo ativo</p>{selectedContext ? <p className="mt-1 text-sm font-semibold text-slate-600">{selectedContext.recorteId ? `Estudo: ${selectedContext.nome}` : "Modo campanha com ranking e desempenho"}</p> : null}<p className="mt-1 text-sm text-slate-600">Status: {statusLabel}</p><div className="mt-4 h-2 overflow-hidden rounded-full bg-blue-100"><span className="block h-full rounded-full bg-blue-700" style={{ width: `${progress}%` }} /></div><p className="mt-2 text-sm font-bold text-slate-700">{progress}% concluído</p>{completed ? <p className="mt-3 text-xs text-slate-600">Novas questões podem ser adicionadas a esta lei ao longo do tempo. Se quiser estudar apenas o conteúdo que ainda não respondeu, use o filtro {`"Não respondidas"`} no modo Teste.</p> : null}{selectedContext?.recorteId ? <p className="mt-3 text-xs font-semibold text-slate-600">Este recorte delimita o conteúdo e o contexto do edital; campanha, score e progresso pertencem à lei.</p> : null}</div>{!completed ? <Link href={`/questoes/${encodeURIComponent(slug)}/estudar${selectedContext?.recorteId ? `?recorte_id=${encodeURIComponent(selectedContext.recorteId)}` : ""}`} className="law-study-button-primary inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-blue-700 px-5 py-3 font-black text-white hover:bg-blue-600 sm:w-auto">{campaign.status === "em_andamento" ? "Continuar estudo" : "Começar estudo"}</Link> : null}</section>
       {hasCampaignSummary ? <section className="mt-5 border-t border-slate-200 pt-5"><div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-stretch"><div className="min-w-0 text-center"><p className="text-sm font-black uppercase tracking-wide text-[#062a5f]"><span aria-hidden="true">🏅 </span>Desempenho desta tentativa</p><p className="mt-1 text-left text-sm text-slate-600">{completed ? "Seu Estudo Ativo da Lei foi concluído. O estudo livre não altera score, ranking ou progresso histórico." : "Acompanhe o desempenho da tentativa em andamento."}</p>{currentAttempt ? <CampaignPerformanceDonut compact {...competitiveCampaignPerformance(currentAttempt.correct, currentAttempt.errors)} /> : null}</div>{!publicStudy && completed && campaign.record ? <div className="flex min-w-0 self-stretch sm:justify-end"><div className="flex min-w-[11rem] flex-col rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-center"><p className="text-xs font-black uppercase tracking-wide text-amber-900">Recorde pessoal</p><p className="mt-1 text-2xl font-black text-[#062a5f]">{campaign.record.score.toLocaleString("pt-BR")}</p><p className="mt-1 text-xs font-semibold text-slate-600">Maior pontuação entre campanhas concluídas</p><p className="mt-1 text-[11px] text-slate-500">Permanece após reiniciar o estudo.</p><div className="mt-auto pt-4"><p className="text-xs text-slate-600">Resete a tentativa para tentar bater seu recorde.</p><button type="button" onClick={() => setResetOpen(true)} className="mt-2 min-h-10 w-full rounded-xl border border-blue-700 px-3 py-2 text-xs font-black text-blue-700 hover:bg-blue-50">Resetar tentativa</button></div></div></div> : null}</div></section> : null}
-      {!publicStudy ? <ReviewHub slug={slug} counts={reviewCounts} /> : null}
+      {!publicStudy ? <ReviewHub slug={slug} counts={reviewCounts} recorteId={recorteId} /> : null}
       {!publicStudy && hasCampaignSummary && (!completed || !campaign.record) ? <footer className="mt-5 border-t border-slate-200 pt-4"><p className="text-sm text-slate-600">Você pode resetar a tentativa atual quando quiser recomeçar.</p><button type="button" onClick={() => setResetOpen(true)} className="mt-2 text-sm font-bold text-blue-700 underline underline-offset-4">Resetar Estudo Ativo da Lei</button></footer> : null}
     </header>
     {!publicStudy && showContextSelector && !activeCampaign ? <StudyContextSelector slug={slug} contexts={contexts} selected={selectedContext} /> : null}
@@ -230,7 +230,7 @@ function CompactStudyCard({ study, campaign, slug, recorteId }: { study: LawStud
 }
 
 function Frame({ children, publicMode, embedded = false }: { children: React.ReactNode; publicMode: boolean; embedded?: boolean }) { return <main className={embedded ? "law-study-page w-full overflow-x-hidden" : "law-study-page mx-auto w-full max-w-6xl overflow-x-hidden px-3 py-5 sm:px-6 sm:py-8"}>{!publicMode && !embedded ? <StudentAreaTabs activeTab="leis" minhasLeisHref="/minhas-leis" /> : null}{children}</main>; }
-function ReviewHub({ slug, counts }: { slug: string; counts: ReviewCounts | null }) {
+function ReviewHub({ slug, counts, recorteId }: { slug: string; counts: ReviewCounts | null; recorteId: string | null }) {
   const router = useRouter();
   const reviews = [
     { kind: "errors", icon: "⚠", title: "Caderno de erros", description: "Questões erradas na campanha atual.", count: counts?.errors ?? 0, tone: "bg-red-50 text-red-600", countTone: "bg-red-50 text-red-700" },
@@ -239,7 +239,7 @@ function ReviewHub({ slug, counts }: { slug: string; counts: ReviewCounts | null
   ] as const;
   return <section className="mt-5 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-[#f6f9ff] p-4 sm:p-5" aria-labelledby="review-hub-title"><h2 id="review-hub-title" className="text-sm font-black text-[#062a5f]">Meus cadernos</h2><p className="mt-2 text-sm text-slate-600">Organize sua revisão com base no seu desempenho. Aqui você encontra as questões que precisam de mais atenção.</p><div className="mt-4 grid gap-2 sm:gap-3">{reviews.map((review) => {
     const available = review.count > 0;
-    const href = `/questoes/${encodeURIComponent(slug)}/estudar?livre=1&revisao=${review.kind}`;
+    const href = `/questoes/${encodeURIComponent(slug)}/estudar?livre=1&revisao=${review.kind}${recorteId ? `&recorte_id=${encodeURIComponent(recorteId)}` : ""}`;
     const statusId = `review-${review.kind}-status`;
     return <article key={review.kind} className="min-w-0"><button type="button" disabled={!available} onClick={() => router.push(href)} aria-describedby={statusId} className="group grid min-h-20 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-blue-100 bg-white p-3 text-left shadow-sm transition hover:-translate-y-px hover:border-blue-300 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0 disabled:hover:border-blue-100 disabled:hover:bg-white sm:min-h-0 sm:p-3.5"><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-2xl ${review.tone}`} aria-hidden="true">{review.icon}</span><span className="min-w-0"><span className="flex min-w-0 items-center gap-2"><span className="truncate font-black text-[#062a5f]">{review.title}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-black ${review.countTone}`}>{review.count}</span></span><span id={statusId} className="mt-0.5 block text-sm text-slate-600">{review.description}{!available ? <span className="ml-1 text-xs text-slate-500">Sem questões disponíveis.</span> : null}</span></span><span className="text-2xl leading-none text-blue-700 transition-transform group-hover:translate-x-0.5 group-disabled:text-slate-400 group-disabled:group-hover:translate-x-0" aria-hidden="true">›</span></button></article>;
   })}</div></section>;

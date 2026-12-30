@@ -48,9 +48,11 @@ async function activeQuestionsForLaws(lawIds: number[]) {
  */
 export async function listLawStudyContexts(studentId: string, lawId: number): Promise<LawStudyContext[]> {
   const db = getSupabaseServerClient();
-  const freeLawResult = await db.from("leis").select("acesso_gratuito").eq("id", lawId).eq("ativo", true).eq("status_publicacao", "ativa").maybeSingle();
+  const freeLawResult = await db.from("leis").select("acesso_gratuito,status_publicacao").eq("id", lawId).eq("ativo", true).in("status_publicacao", ["ativa", "em_breve"]).maybeSingle();
   if (freeLawResult.error) throw new Error(`Não foi possível verificar os contextos de estudo: ${freeLawResult.error.message}`);
-  const isFreeLaw = freeLawResult.data?.acesso_gratuito === true;
+  if (!freeLawResult.data) return [];
+  const fullPublished = freeLawResult.data.status_publicacao === "ativa";
+  const isFreeLaw = fullPublished && freeLawResult.data.acesso_gratuito === true;
   const releasesResult = await db.from("liberacoes_leis").select("produto_id").eq("aluno_id", studentId).eq("lei_id", lawId).eq("status", "ativo");
   if (releasesResult.error) throw new Error(`Não foi possível verificar os contextos de estudo: ${releasesResult.error.message}`);
   const releases = (releasesResult.data ?? []) as Release[];
@@ -81,7 +83,7 @@ export async function listLawStudyContexts(studentId: string, lawId: number): Pr
   if (scopeLinksResult.error) throw new Error(`Não foi possível carregar a estrutura dos recortes liberados: ${scopeLinksResult.error.message}`);
   const linksByScope = new Map<string, number[]>();
   for (const link of scopeLinksResult.data ?? []) linksByScope.set(link.recorte_id, [...(linksByScope.get(link.recorte_id) ?? []), link.structure_id]);
-  const contexts: LawStudyContext[] = fullAccess ? [{ recorteId: null, nome: "Lei completa", questionCount: questions.length, structureIds: null, questionIds: questions.map((question) => question.id), availability: "ready" }] : [];
+  const contexts: LawStudyContext[] = fullPublished && fullAccess ? [{ recorteId: null, nome: "Lei completa", questionCount: questions.length, structureIds: null, questionIds: questions.map((question) => question.id), availability: "ready" }] : [];
   for (const scope of scopes) {
     if (!fullAccess && !scope.acesso_gratuito && !requestedScopeIds.includes(scope.id) &&
       !isDirectArticleScopeGranted(directGrants, scope)) continue;
@@ -119,11 +121,13 @@ export async function listLawStudyContextsByLaw(studentId: string, lawIds: numbe
     activeQuestionsForLaws(uniqueLawIds),
     db.from("law_structure").select("id,lei_id,parent_id").in("lei_id", uniqueLawIds).eq("ativo", true),
     activeScopeIds.size ? db.from("recortes_leis_estrutura").select("recorte_id,structure_id").in("recorte_id", [...activeScopeIds]) : Promise.resolve({ data: [] as StructureLink[], error: null }),
-    db.from("leis").select("id,acesso_gratuito").in("id", uniqueLawIds).eq("ativo", true).eq("status_publicacao", "ativa"),
+    db.from("leis").select("id,acesso_gratuito,status_publicacao").in("id", uniqueLawIds).eq("ativo", true).in("status_publicacao", ["ativa", "em_breve"]),
   ]);
   if (structureResult.error) throw new Error(`Não foi possível carregar a estrutura dos contextos de estudo: ${structureResult.error.message}`);
   if (scopeLinksResult.error || freeLawsResult.error) throw new Error(`Não foi possível carregar a estrutura dos recortes liberados: ${scopeLinksResult.error?.message ?? freeLawsResult.error?.message}`);
-  const freeLawIds = new Set((freeLawsResult.data ?? []).flatMap((law) => law.acesso_gratuito === true ? [law.id] : []));
+  const publishedLawIds = new Set((freeLawsResult.data ?? []).filter((law) => law.status_publicacao === "ativa").map((law) => law.id));
+  const visibleLawIds = new Set((freeLawsResult.data ?? []).map((law) => law.id));
+  const freeLawIds = new Set((freeLawsResult.data ?? []).flatMap((law) => law.status_publicacao === "ativa" && law.acesso_gratuito === true ? [law.id] : []));
   const questionsByLaw = new Map<number, Array<{ id: string; structure_id: number | null; ordem: string }>>();
   for (const question of questions) questionsByLaw.set(question.lei_id, [...(questionsByLaw.get(question.lei_id) ?? []), question]);
   const structureByLaw = new Map<number, Array<{ id: number; parent_id: number | null }>>();
@@ -135,13 +139,14 @@ export async function listLawStudyContextsByLaw(studentId: string, lawIds: numbe
   const scopesByLaw = new Map<number, BatchScope[]>();
   for (const scope of scopes) scopesByLaw.set(scope.lei_id, [...(scopesByLaw.get(scope.lei_id) ?? []), scope]);
   for (const lawId of uniqueLawIds) {
+    if (!visibleLawIds.has(lawId)) continue;
     const releasesForLaw = releases.filter((release) => release.lei_id === lawId);
     const productLinks = linksByLaw.get(lawId) ?? [];
     const productAccess = availableLawStudyAccess(releasesForLaw, productLinks);
     const access = { full: freeLawIds.has(lawId) || productAccess.full, recorteIds: productAccess.recorteIds };
     const questions = questionsByLaw.get(lawId) ?? [];
     const structure = structureByLaw.get(lawId) ?? [];
-    const contexts: LawStudyContext[] = access.full ? [{ recorteId: null, nome: "Lei completa", questionCount: questions.length, structureIds: null, questionIds: questions.map((question) => question.id), availability: "ready" }] : [];
+    const contexts: LawStudyContext[] = publishedLawIds.has(lawId) && access.full ? [{ recorteId: null, nome: "Lei completa", questionCount: questions.length, structureIds: null, questionIds: questions.map((question) => question.id), availability: "ready" }] : [];
     for (const scope of scopesByLaw.get(lawId) ?? []) {
       if (!access.full && !scope.acesso_gratuito && !access.recorteIds.includes(scope.id)) continue;
       const structureIds = descendantsForScope(structure, scopeLinksById.get(scope.id) ?? []);

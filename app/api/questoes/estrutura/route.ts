@@ -50,7 +50,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const allStudentLaws = uniqueStudentLawsById(await loadStudentLaws(request));
+    const allStudentLaws = uniqueStudentLawsById(await loadStudentLaws(request)).filter((law) => law.studyContextKind !== "recorte");
     const laws = requestedSlug ? allStudentLaws.filter((law) => law.slug === requestedSlug) : allStudentLaws;
     if (!laws.length) return Response.json({ laws: [] }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
     const ids = laws.map((law) => law.id);

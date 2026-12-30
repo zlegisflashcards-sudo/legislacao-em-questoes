@@ -10,7 +10,7 @@ export async function authorizeLawQuestionScope(request: Request, slug: string, 
     const context = await authorizeLawStudy(request, slug);
     return { ...context, recorte: null as null, structureIds: null as number[] | null };
   }
-  const context = await authenticateLawStudent(request, slug);
+  const context = await authenticateLawStudent(request, slug, true);
   const contexts = await listLawStudyContexts(context.studentId, context.lawId);
   if (!/^[0-9a-f-]{36}$/i.test(recorteId)) throw new LawStudyApiError(400, "Recorte de lei inválido.");
   const scope = contexts.find((item) => item.recorteId === recorteId);
@@ -22,7 +22,7 @@ export async function authorizeLawQuestionScope(request: Request, slug: string, 
 
 /** Lista os contextos disponíveis sem pressupor que a lei completa foi liberada. */
 export async function authorizeLawStudyContexts(request: Request, slug: string) {
-  const context = await authenticateLawStudent(request, slug);
+  const context = await authenticateLawStudent(request, slug, true);
   const contexts = await listLawStudyContexts(context.studentId, context.lawId);
   if (!contexts.length) throw new LawStudyApiError(404, "Lei não encontrada ou não liberada para sua conta.");
   return { ...context, contexts };

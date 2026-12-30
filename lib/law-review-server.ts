@@ -1,20 +1,25 @@
 import "server-only";
 
-import { authorizeLawStudy, LawStudyApiError } from "@/lib/law-study-server";
+import { LawStudyApiError } from "@/lib/law-study-server";
+import { authorizeLawQuestionScope } from "@/lib/law-question-scope-auth";
+import { questionsAllowedByStudyScope } from "@/lib/law-question-scope-context";
 import { mainQuestions } from "@/lib/questions-main-server";
 import { pendingQuestionIds, reviewQuestionIds, type ReviewCampaignLevel } from "@/lib/law-review-rules";
 
 export type ReviewKind = "errors" | "favorites" | "unanswered";
 
 async function dataFor(request: Request, slug: string) {
-  const context = await authorizeLawStudy(request, slug);
+  const context = await authorizeLawQuestionScope(request, slug, new URL(request.url).searchParams.get("recorte_id"));
   const { supabase, studentId, lawId } = context;
-  const [questions, { data: progress, error: progressError }, { data: favorites, error: favoritesError }, { data: campaigns, error: campaignsError }] = await Promise.all([
+  const progressQuery = supabase.from(context.recorte ? "progresso_recortes_leis_alunos" : "progresso_leis_alunos").select("campanha_ativa_id,status_campanha").eq("aluno_id", studentId).eq("lei_id", lawId);
+  const campaignsQuery = supabase.from("campanhas_leis_alunos").select("id,concluida,created_at").eq("aluno_id", studentId).eq("lei_id", lawId);
+  const [allQuestions, { data: progress, error: progressError }, { data: favorites, error: favoritesError }, { data: campaigns, error: campaignsError }] = await Promise.all([
     mainQuestions(lawId),
-    supabase.from("progresso_leis_alunos").select("campanha_ativa_id,status_campanha").eq("aluno_id", studentId).eq("lei_id", lawId).maybeSingle(),
+    (context.recorte ? progressQuery.eq("recorte_id", context.recorte.id) : progressQuery).maybeSingle(),
     supabase.from("alunos_questoes_favoritas").select("questao_id").eq("aluno_id", studentId),
-    supabase.from("campanhas_leis_alunos").select("id,concluida,created_at").eq("aluno_id", studentId).eq("lei_id", lawId).order("created_at", { ascending: false }),
+    (context.recorte ? campaignsQuery.eq("recorte_id", context.recorte.id) : campaignsQuery.is("recorte_id", null)).order("created_at", { ascending: false }),
   ]);
+  const questions = questionsAllowedByStudyScope(context, allQuestions);
   if (progressError || favoritesError || campaignsError) throw new LawStudyApiError(503, "Não foi possível carregar suas revisões agora.");
   const campaignIds = (campaigns ?? []).flatMap((row) => typeof row.id === "string" ? [row.id] : []);
   const activeCampaignId = typeof progress?.campanha_ativa_id === "string" ? progress.campanha_ativa_id : null;

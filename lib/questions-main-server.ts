@@ -7,8 +7,9 @@ export type MainQuestion = { id: string; lei_id: number; structure_id: number | 
 const MAIN_QUERY_PAGE_SIZE = 500;
 const mainQuestionColumns = "id,lei_id,structure_id,pergunta,resposta,justificativa,assunto,legislacao,ordem,titulo,total_artigos,slug,ultima_alteracao_legislativa,capitulo,secao,subsecao,artigo,ativo";
 
-export async function mainLawBySlug(slug: string) {
-  const result = await getSupabaseServerClient().from("leis").select("id,slug,titulo,nome_curto,codigo,ativo").eq("slug", slug).eq("ativo", true).eq("status_publicacao", "ativa").maybeSingle();
+export async function mainLawBySlug(slug: string, allowScopedPublication = false) {
+  const query = getSupabaseServerClient().from("leis").select("id,slug,titulo,nome_curto,codigo,ativo").eq("slug", slug).eq("ativo", true);
+  const result = await (allowScopedPublication ? query.in("status_publicacao", ["ativa", "em_breve"]) : query.eq("status_publicacao", "ativa")).maybeSingle();
   if (result.error) throw new Error(`Não foi possível localizar a lei: ${result.error.message}`);
   return result.data;
 }

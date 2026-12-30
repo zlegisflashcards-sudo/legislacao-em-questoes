@@ -163,9 +163,14 @@ export function filterStudentLaws(laws: StudentLaw[], search: string) {
  * Cada contexto comercial único vira um card; a lei canônica continua sendo a
  * mesma e o recorte é identificado apenas pelo seu id existente.
  */
-export function projectStudentLawContexts(laws: StudentLaw[], contextsByLaw: Map<number, StudentLawStudyContext[]>) {
-  return laws.flatMap((law) => {
+export function projectStudentLawContexts(laws: StudentLaw[], contextsByLaw: Map<number, StudentLawStudyContext[]>, scopeOnlyLawIds: ReadonlySet<number> = new Set()) {
+  return laws.flatMap<StudentLaw & { studyContexts: StudentLawStudyContext[]; studyContextId: string | null; studyContextName: string; studyContextKind: "recorte" | "completa" }>((law) => {
     const contexts = contextsByLaw.get(law.id) ?? [];
+    if (scopeOnlyLawIds.has(law.id)) {
+      const ready = contexts.filter((context) => context.recorteId !== null && context.availability === "ready");
+      const first = ready[0];
+      return first ? [{ ...law, totalFlashcards: first.questionCount, studyContextId: first.recorteId, studyContextName: first.nome, studyContextKind: "recorte" as const, studyContexts: ready }] : [];
+    }
     const full = contexts.find((context) => context.recorteId === null);
     return [{ ...law, totalFlashcards: full?.questionCount ?? law.totalFlashcards, studyContextId: null, studyContextName: full?.nome ?? "Lei completa", studyContextKind: "completa" as const, studyContexts: contexts }];
   });
